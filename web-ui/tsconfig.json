@@ -1,0 +1,37 @@
+{
+   "compilerOptions": {
+      "allowJs": true,
+      "jsx": "preserve",
+      "plugins": [{ "name": "next" }],
+      "esModuleInterop": true,
+      "incremental": false,
+      "isolatedModules": true,
+      "lib": ["es2022", "DOM", "DOM.Iterable"],
+      "module": "ESNext",
+      "moduleDetection": "force",
+      "moduleResolution": "Bundler",
+      "noEmit": true,
+      "noFallthroughCasesInSwitch": true,
+      "noImplicitOverride": true,
+      "noImplicitReturns": true,
+      "noUncheckedIndexedAccess": true,
+      "resolveJsonModule": true,
+      "skipLibCheck": true,
+      "strict": true,
+      "target": "ES2022",
+      "baseUrl": ".",
+      "paths": {
+         "@/*": ["./*"],
+         "@s3m/shared": ["./packages/shared/index.ts"],
+         "@s3m/shared/*": ["./packages/shared/*.ts"],
+         "@s3m/permissions": ["./packages/permissions/index.ts"],
+         "@s3m/ui/globals.css": ["./packages/ui/styles/globals.css"],
+         "@s3m/ui/lib/*": ["./packages/ui/lib/*.ts"],
+         "@s3m/ui/components/*": ["./packages/ui/components/*.tsx"],
+         "@s3m/ui/error-boundary": ["./packages/ui/error-boundary.tsx"],
+         "@s3m/ui/error-page": ["./packages/ui/error-page.tsx"]
+      }
+   },
+   "include": ["**/*.ts", "**/*.tsx", "next-env.d.ts", "next.config.ts"],
+   "exclude": ["node_modules", "out", ".next"]
+}

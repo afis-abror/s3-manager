@@ -1,0 +1,33 @@
+[package]
+name = "app"
+description = "s3-manager server binary"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+default-run = "app"
+
+[[bin]]
+name = "app"
+path = "src/main.rs"
+
+[dependencies]
+domain = { workspace = true }
+storage = { workspace = true }
+vault = { workspace = true }
+s3 = { workspace = true }
+audit = { workspace = true }
+api = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+anyhow = { workspace = true }
+base64 = { workspace = true }
+rand = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+
+[lints]
+workspace = true

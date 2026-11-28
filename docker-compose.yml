@@ -1,0 +1,62 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: s3m-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: s3m
+      POSTGRES_PASSWORD: s3m
+      POSTGRES_DB: s3m
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - s3m-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U s3m -d s3m"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Local S3 (RustFS) for development and the integration tests. Started only
+  # with the dev profile: `docker compose --profile dev up -d`.
+  s3:
+    image: rustfs/rustfs:latest
+    container_name: s3m-s3
+    profiles: ["dev"]
+    environment:
+      RUSTFS_ACCESS_KEY: s3madmin
+      RUSTFS_SECRET_KEY: s3madmin-secret
+    ports:
+      # Set S3M_S3_BIND to reach it from other machines (presigned links point here).
+      - "${S3M_S3_BIND:-127.0.0.1}:9000:9000"
+    volumes:
+      - s3m-s3data:/data
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: s3m-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      RUST_LOG: info
+      S3M_SERVER__HOST: 0.0.0.0
+      S3M_SERVER__PORT: "8080"
+      S3M_WEB_DIR: /web
+      S3M_DATA_DIR: /data
+      S3M_DATABASE__URL: postgres://s3m:s3m@postgres:5432/s3m
+      # The dev S3 runs on the compose network, a private address.
+      S3M_S3__ALLOW_PRIVATE_ENDPOINTS: "true"
+      S3M_S3__ALLOW_INSECURE_ENDPOINTS: "true"
+    ports:
+      - "${S3M_HTTP_PORT:-8080}:8080"
+    volumes:
+      - s3m-appdata:/data
+
+volumes:
+  s3m-pgdata:
+  s3m-s3data:
+  s3m-appdata:

@@ -1,0 +1,12 @@
+# Keep the build context lean, but let the prebuilt artifacts the scratch
+# Dockerfile copies through: the staged static binary and the exported UI.
+target/*
+!target/s3m-app
+web-ui/node_modules
+web-ui/.next
+.git
+.env
+.auth
+*.log
+.agents
+.kiro

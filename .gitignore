@@ -1,0 +1,38 @@
+# Rust
+/target
+debug
+**/*.rs.bk
+Cargo.lock.orig
+*.pdb
+rustc-ice-*.txt
+**/mutants.out*/
+
+# Environment and secrets
+.env
+# Local admin login and R2 keys for agents (see AGENTS.md)
+.auth
+.env.local
+*.local
+*.pem
+*.key
+
+# Node / frontend
+web-ui/node_modules
+web-ui/out
+web-ui/.next
+web-ui/next-env.d.ts
+npm-debug.log*
+
+# Editor / OS
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Logs
+*.log
+
+# Local agent tooling (not part of the project)
+.agents/
+.kiro/
+/HANDOFF.md

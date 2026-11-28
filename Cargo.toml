@@ -1,0 +1,127 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/domain",
+    "crates/storage",
+    "crates/vault",
+    "crates/s3",
+    "crates/audit",
+    "crates/api",
+    "crates/app",
+]
+
+[workspace.package]
+version = "0.1.9001"
+edition = "2021"
+license = "MIT"
+authors = ["afis"]
+repository = "https://github.com/afis-abror/s3-manager"
+rust-version = "1.90"
+
+[workspace.dependencies]
+# Async runtime
+tokio = { version = "1.47", features = ["full"] }
+tokio-util = { version = "0.7", features = ["io", "compat"] }
+futures-util = { version = "0.3", features = ["io"] }
+bytes = "1"
+
+# Web / API
+axum = { version = "0.8", features = ["macros"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["cors", "trace", "fs", "set-header"] }
+http-body-util = "0.1"
+http-body = "1"
+
+# Serialization
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# Database
+sea-orm = { version = "1.1", default-features = false, features = [
+    "sqlx-postgres",
+    "runtime-tokio-rustls",
+    "with-json",
+    "with-uuid",
+    "with-chrono",
+    "postgres-array",
+    "macros",
+] }
+sea-orm-migration = { version = "1.1", default-features = false, features = [
+    "sqlx-postgres",
+    "runtime-tokio-rustls",
+] }
+
+# Auth / crypto
+jsonwebtoken = "9.3"
+argon2 = "0.5"
+rsa = { version = "0.9", features = ["sha2", "pem"] }
+aes-gcm = "0.10"
+hmac = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.8"
+hex = "0.4"
+
+# S3
+aws-sdk-s3 = { version = "1", default-features = false, features = [
+    "rt-tokio",
+    "http-1x",
+    "default-https-client",
+    "behavior-version-latest",
+] }
+aws-smithy-types = { version = "1", features = ["http-body-1-x", "rt-tokio"] }
+async_zip = { version = "0.0.17", features = ["tokio", "deflate"] }
+
+# Config
+figment = { version = "0.10", features = ["env", "toml"] }
+
+# Utilities
+uuid = { version = "1.18", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+thiserror = "2.0"
+anyhow = "1.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = "2"
+async-trait = "0.1"
+governor = "0.8"
+
+# Internal crates
+domain = { path = "crates/domain" }
+storage = { path = "crates/storage" }
+vault = { path = "crates/vault" }
+s3 = { path = "crates/s3" }
+audit = { path = "crates/audit" }
+api = { path = "crates/api" }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+
+[profile.dev.package."*"]
+opt-level = 3
+
+# Workspace-wide lints (rust-skills: lint-workspace-lints). Each crate opts in
+# with `[lints] workspace = true`.
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+correctness = { level = "deny", priority = -1 }
+suspicious = { level = "deny", priority = -1 }
+style = { level = "warn", priority = -1 }
+complexity = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+# Restriction lints (rust-skills: err-no-unwrap-prod, anti-unwrap-abuse).
+unwrap_used = "deny"
+expect_used = "warn"
+panic = "warn"
+dbg_macro = "warn"
+todo = "warn"
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
