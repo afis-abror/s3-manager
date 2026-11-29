@@ -39,7 +39,7 @@ On one server a user has one of four levels. Each includes the ones below it.
 | `VIEWER` | list buckets and objects, preview, download, zip |
 | `EDITOR` | upload, delete, rename, move, copy, edit metadata, create folders and buckets |
 | `MANAGER` | rename the server, take buckets off its list, manage shares (with `server.share`) |
-| `OWNER` | delete the server, replace its credentials |
+| `OWNER` | delete the server, replace its credentials, delete buckets from storage |
 
 The owner is the user who connected the server. Holders of
 `server.manage_all` count as owners everywhere.
@@ -81,6 +81,20 @@ Owners and users with an all-buckets share see what the credentials can list
 (or the server's allow-list when it is restricted). Everyone else sees only
 the buckets granted to them. A server can be restricted to an allow-list;
 then even the owner reaches only those buckets.
+
+## Removing and deleting buckets
+
+- **Remove from server** (managers): only on a restricted server. It takes
+  the bucket off the allow-list and drops its grants; storage is untouched.
+  On an unrestricted server the list comes from storage, so there is nothing
+  to remove it from.
+- **Delete bucket** (owners, session under 24 hours old): deletes the bucket
+  in storage, optionally after deleting every object, version and unfinished
+  upload in it, then drops it from the allow-list and every grant.
+- **Deleted elsewhere**: each bucket listing compares the allow-list and
+  grants with storage and forgets buckets that storage says no longer exist.
+  Access errors and outages never count as "deleted". The log records this as
+  `bucket.missing` by `system`.
 
 ## Activity log
 

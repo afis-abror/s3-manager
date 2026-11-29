@@ -46,6 +46,15 @@ the SDK supports it. Between the HEAD and the write another client can still
 change the object on providers that ignore `If-Match`. s3-viewer made the
 same trade.
 
+## Bucket names in the database follow storage (2026-11-29)
+
+The allow-list and share grants store bucket names, so a bucket deleted by
+another tool would linger in them. Every bucket listing reconciles: it uses
+ListBuckets when the credentials allow it, otherwise HeadBucket on up to 50
+stored names, and forgets a name only when storage answers that the bucket is
+gone. Servers with more stored names than that and no ListBuckets permission
+keep stale names until someone opens the bucket and gets "not found".
+
 ## One process holds the upload budget (2026-11-29)
 
 Upload slots and the login rate limiter are in memory. Running more than one

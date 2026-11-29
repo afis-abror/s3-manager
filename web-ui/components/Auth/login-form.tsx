@@ -41,8 +41,8 @@ const LoginForm = () => {
 
    return (
       <AuthLayout>
-         <StepHeader title="Log in">
-            Use the username and password your administrator gave you.
+         <StepHeader title="Welcome back">
+            Log in with the username and password your administrator gave you.
          </StepHeader>
          {notice && (
             <Callout role="status">
@@ -89,7 +89,12 @@ const LoginForm = () => {
                   {error}
                </p>
             )}
-            <Button type="submit" className="w-full" disabled={pending}>
+            <Button
+               type="submit"
+               size="lg"
+               className="mt-1 w-full"
+               disabled={pending}
+            >
                {pending ? "Logging in…" : "Log in"}
             </Button>
          </form>

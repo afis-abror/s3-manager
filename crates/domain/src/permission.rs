@@ -162,6 +162,8 @@ pub enum ServerAction {
     DeleteServer,
     /// Replace the stored credentials.
     UpdateCredentials,
+    /// Delete a bucket and, optionally, everything in it from storage.
+    DestroyBucket,
 }
 
 impl ServerAction {
@@ -178,7 +180,9 @@ impl ServerAction {
             ServerAction::DeleteBucket
             | ServerAction::RenameServer
             | ServerAction::ManageShares => ServerRole::Manager,
-            ServerAction::DeleteServer | ServerAction::UpdateCredentials => ServerRole::Owner,
+            ServerAction::DeleteServer
+            | ServerAction::UpdateCredentials
+            | ServerAction::DestroyBucket => ServerRole::Owner,
         }
     }
 }
@@ -212,6 +216,7 @@ mod tests {
         assert!(ServerRole::Manager.allows(ServerAction::ManageShares));
         assert!(!ServerRole::Manager.allows(ServerAction::DeleteServer));
         assert!(ServerRole::Owner.allows(ServerAction::UpdateCredentials));
+        assert!(!ServerRole::Manager.allows(ServerAction::DestroyBucket));
     }
 
     #[test]

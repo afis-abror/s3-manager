@@ -13,6 +13,8 @@ const PALETTE = {
    viewertextred: "#fb3748",
    viewerstrongred: "#d11a2d",
    viewerbgred: "#feebec",
+   vieweraccent: "#f2c46d",
+   viewerpaleblue: "#c9d3f2",
 } as const;
 
 type PaletteToken = keyof typeof PALETTE;

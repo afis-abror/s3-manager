@@ -33,5 +33,5 @@
       }
    },
    "include": ["**/*.ts", "**/*.tsx", "next-env.d.ts", "next.config.ts"],
-   "exclude": ["node_modules", "out", ".next"]
+   "exclude": ["node_modules", "out", ".next", ".next-dev"]
 }

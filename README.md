@@ -83,7 +83,9 @@ adds lint, UI tests and the UI build.
 - [x] Activity log: hash chain, search, verify, CSV export, retention
 - [x] HTTP API with role and share checks, end-to-end tests
 - [x] Web UI ported: JWT sign-in, static export, sharing page, admin pages
-- [ ] Logo and favicons for S3 Manager (the UI shows a text wordmark for now)
+- [x] Login page redesign: split layout with a preview of shared access
+- [x] Owners delete buckets from storage; buckets deleted elsewhere drop out of allow-lists and grants
+- [x] Interim logo mark and favicon (a bucket glyph, to be replaced by a final logo)
 - [ ] Image publishing and deployment in CI
 - [ ] Pin resolved endpoint addresses in the S3 client (see [docs/notes.md](docs/notes.md))
 

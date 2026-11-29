@@ -18,6 +18,10 @@
    /* 5.4:1 on white and 4.7:1 on viewerbgred, for red text and fills under white text */
    --color-viewerstrongred: #d11a2d;
    --color-viewerbgred: #feebec;
+   /* the one accent: marks folder-limited access; 6.7:1 on viewerdarkblue, 11.5:1 under viewerblack text */
+   --color-vieweraccent: #f2c46d;
+   /* body text on viewerdarkblue, 7.3:1 */
+   --color-viewerpaleblue: #c9d3f2;
 
    --color-jsonkey: #253977;
    --color-jsonstring: #146b52;

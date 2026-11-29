@@ -91,7 +91,7 @@ const BucketAccessRow = memo(function BucketAccessRow({
    const locked = isLocked(myRole, bucket, original);
    return (
       <li className="flex min-w-0 flex-col px-3">
-         <div className="flex h-10 min-w-0 items-center gap-3 pointer-coarse:h-12">
+         <div className="flex h-12 min-w-0 items-center gap-3 pointer-coarse:h-14">
             <Checkbox
                id={id}
                checked={Boolean(entry)}
@@ -140,7 +140,7 @@ const BucketSkeletonRows = () => (
    <ul aria-hidden="true" className="divide-y divide-viewerborder">
       {Array.from({ length: SKELETON_ROWS }, (_, index) => (
          <li key={index} className="px-3">
-            <div className="flex h-10 items-center gap-3 pointer-coarse:h-12">
+            <div className="flex h-12 items-center gap-3 pointer-coarse:h-14">
                <Skeleton className="size-4 shrink-0 rounded" />
                <CellBar className={nameBarWidth(index)} />
                <Skeleton

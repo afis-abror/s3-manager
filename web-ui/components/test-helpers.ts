@@ -58,6 +58,7 @@ const serverInfo = (overrides: Partial<ServerInfo> = {}): ServerInfo => ({
    },
    canCreateBucket: true,
    canRemoveBuckets: true,
+   canDeleteBuckets: true,
    canShare: true,
    shared: false,
    ownerName: "owner",

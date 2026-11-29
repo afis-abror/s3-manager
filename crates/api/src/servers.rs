@@ -68,8 +68,10 @@ pub struct ServerInfo {
     pub capabilities: serde_json::Value,
     /// The caller may create buckets.
     pub can_create_bucket: bool,
-    /// The caller may take buckets off the list.
+    /// The caller may take buckets off the list (restricted servers only).
     pub can_remove_buckets: bool,
+    /// The caller may delete buckets from storage.
+    pub can_delete_buckets: bool,
     /// The caller may manage sharing.
     pub can_share: bool,
     /// The caller reached it through a share, not ownership.
@@ -106,7 +108,8 @@ fn info(
         provider: server.provider,
         capabilities: server.capabilities.clone(),
         can_create_bucket: role.allows(ServerAction::CreateBucket),
-        can_remove_buckets: role.allows(ServerAction::DeleteBucket),
+        can_remove_buckets: server.restricted_buckets && role.allows(ServerAction::DeleteBucket),
+        can_delete_buckets: role.allows(ServerAction::DestroyBucket),
         can_share: access.can_share(),
         shared: server.owner_id != access.user_id,
         owner_name,

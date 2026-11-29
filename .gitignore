@@ -20,6 +20,7 @@ rustc-ice-*.txt
 web-ui/node_modules
 web-ui/out
 web-ui/.next
+web-ui/.next-dev
 web-ui/next-env.d.ts
 npm-debug.log*
 

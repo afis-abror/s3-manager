@@ -30,7 +30,7 @@ const bucket = (userRole: Role): S3Bucket =>
 const offersRemove = () => {
    const state = BucketUnavailable({ bucketName: "bucket" }) as Element;
    const render = state.type as (props: unknown) => unknown;
-   return text(render(state.props)).includes("Remove bucket");
+   return text(render(state.props)).includes("Remove from server");
 };
 
 describe("BucketUnavailable", () => {

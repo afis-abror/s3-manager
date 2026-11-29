@@ -10,6 +10,8 @@ const AUDIT_ACTIONS = [
    "share.remove",
    "bucket.create",
    "bucket.remove",
+   "bucket.delete",
+   "bucket.missing",
    "object.list",
    "object.view",
    "object.download",

@@ -76,6 +76,10 @@ where
         (Some("PreconditionFailed"), _) | (None, Some(412)) => {
             S3Error::Precondition("The object changed since you opened it".into())
         }
+        (Some("BucketNotEmpty"), _) => S3Error::Conflict(
+            "The bucket still has files in it. Choose to delete them too, or empty it first."
+                .into(),
+        ),
         (Some("BucketAlreadyOwnedByYou" | "BucketAlreadyExists"), _) | (None, Some(409)) => {
             S3Error::Conflict(message.unwrap_or_else(|| format!("{what} already exists")))
         }

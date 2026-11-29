@@ -46,6 +46,7 @@ fn object_routes() -> Router<AppState> {
     let mp = format!("{v3}/multipart-uploads");
     Router::new()
         .route(b, delete(buckets::remove))
+        .route(&format!("{b}/destroy"), post(buckets::destroy))
         .route(&o, get(objects::list))
         .route(&format!("{o}/keys"), get(objects::keys))
         .route(&format!("{o}/exists"), post(objects::exists))

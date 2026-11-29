@@ -1,4 +1,5 @@
 import FoldersOnlyLabel from "@/components/folders-only-label";
+import DeleteBucketDialog from "@/components/Buckets/delete-bucket-dialog";
 import RemoveBucketDialog from "@/components/Buckets/remove-bucket-dialog";
 import OverflowMenu from "@/components/overflow-menu";
 import {
@@ -21,7 +22,7 @@ import type {
    ICellRendererParams,
 } from "ag-grid-community";
 import type { FitContext } from "@/components/DataGrid/fit-columns";
-import { Folder, FolderMinus } from "lucide-react";
+import { Folder, FolderMinus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -54,25 +55,54 @@ const BucketNameCell = (params: ICellRendererParams<S3Bucket, string>) => {
    );
 };
 
-const BucketActionsMenu = ({ bucketName }: { bucketName: string }) => {
-   const [confirming, setConfirming] = useState(false);
+type BucketActionsProps = {
+   bucketName: string;
+   canRemove: boolean;
+   canDelete: boolean;
+};
+
+const BucketActionsMenu = ({
+   bucketName,
+   canRemove,
+   canDelete,
+}: BucketActionsProps) => {
+   const [confirming, setConfirming] = useState<"remove" | "delete" | null>(
+      null
+   );
 
    return (
       <div className="flex h-full items-center justify-center">
          <OverflowMenu label={bucketName}>
-            <DropdownMenuItem
-               variant="destructive"
-               onSelect={() => setConfirming(true)}
-            >
-               <FolderMinus aria-hidden="true" />
-               Remove bucket
-            </DropdownMenuItem>
+            {canRemove && (
+               <DropdownMenuItem onSelect={() => setConfirming("remove")}>
+                  <FolderMinus aria-hidden="true" />
+                  Remove from server
+               </DropdownMenuItem>
+            )}
+            {canDelete && (
+               <DropdownMenuItem
+                  variant="destructive"
+                  onSelect={() => setConfirming("delete")}
+               >
+                  <Trash2 aria-hidden="true" />
+                  Delete bucket
+               </DropdownMenuItem>
+            )}
          </OverflowMenu>
-         <RemoveBucketDialog
-            bucketName={bucketName}
-            open={confirming}
-            onOpenChange={setConfirming}
-         />
+         {canRemove && (
+            <RemoveBucketDialog
+               bucketName={bucketName}
+               open={confirming === "remove"}
+               onOpenChange={(open) => setConfirming(open ? "remove" : null)}
+            />
+         )}
+         {canDelete && (
+            <DeleteBucketDialog
+               bucketName={bucketName}
+               open={confirming === "delete"}
+               onOpenChange={(open) => setConfirming(open ? "delete" : null)}
+            />
+         )}
       </div>
    );
 };
@@ -81,8 +111,14 @@ const BucketRowActions = (params: ICellRendererParams<S3Bucket>) => {
    const { data: server } = useServerInfo(useServerId());
    const data = params.data;
    if (!data) return null;
-   return canRemoveBucket(server, data) ? (
-      <BucketActionsMenu bucketName={data.name} />
+   const canRemove = canRemoveBucket(server, data);
+   const canDelete = Boolean(server?.canDeleteBuckets);
+   return canRemove || canDelete ? (
+      <BucketActionsMenu
+         bucketName={data.name}
+         canRemove={canRemove}
+         canDelete={canDelete}
+      />
    ) : null;
 };
 

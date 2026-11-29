@@ -1,4 +1,4 @@
-//! Bucket listing, creation and removal.
+//! Bucket listing, creation, removal from a server's list, and deletion.
 
 use crate::access::{load_bucket, load_server};
 use crate::auth::AuthUser;
@@ -20,10 +20,67 @@ pub struct BucketList {
     pub buckets: Vec<S3Bucket>,
 }
 
-/// `GET /api/servers/{id}/buckets`.
+/// How many DB-listed buckets are checked one by one when the credentials
+/// cannot list buckets; past this the list is shown as stored.
+const MAX_EXISTENCE_CHECKS: usize = 50;
+
+/// Drop buckets that storage says are gone from the allow-list and every
+/// grant, so a bucket deleted elsewhere stops showing for everyone.
+async fn forget_missing(state: &AppState, server_id: &str, missing: &[String]) {
+    for bucket in missing {
+        match state.store.forget_bucket(server_id, bucket).await {
+            Ok(()) => {
+                tracing::info!(server_id, bucket, "bucket no longer exists, forgotten");
+                state.audit.record(audit::AuditEvent {
+                    server_id: server_id.to_owned(),
+                    actor_id: None,
+                    actor_name: "system".into(),
+                    action: "bucket.missing".into(),
+                    bucket: Some(bucket.clone()),
+                    target: None,
+                    detail: json!({}),
+                    confirmed: true,
+                });
+            }
+            Err(e) => tracing::warn!(error = %e, bucket, "could not forget a missing bucket"),
+        }
+    }
+}
+
+/// Names stored in the database (allow-list and grants) that storage
+/// confirms no longer exist. Errors count as "still there".
+async fn confirmed_missing(
+    client: &s3::ServerClient,
+    listed: Option<&[(String, Option<String>)]>,
+    stored: Vec<String>,
+) -> Vec<String> {
+    use futures_util::stream::{self, StreamExt};
+    if let Some(list) = listed {
+        return stored
+            .into_iter()
+            .filter(|name| !list.iter().any(|(n, _)| n == name))
+            .collect();
+    }
+    if stored.len() > MAX_EXISTENCE_CHECKS {
+        return vec![];
+    }
+    stream::iter(stored)
+        .map(|name| async move {
+            let gone = matches!(client.bucket_exists(&name).await, Ok(false));
+            (name, gone)
+        })
+        .buffered(8)
+        .filter_map(|(name, gone)| async move { gone.then_some(name) })
+        .collect()
+        .await
+}
+
+/// `GET /api/servers/{id}/buckets`. Also forgets buckets that were deleted
+/// outside this app.
 ///
 /// # Errors
-/// Returns 404 for an unreachable server, or the storage error.
+/// Returns 404 for an unreachable server, or the storage error when the
+/// caller should see every bucket and storage cannot list them.
 pub async fn list(
     auth: AuthUser,
     State(state): State<AppState>,
@@ -31,42 +88,61 @@ pub async fn list(
 ) -> ApiResult<Json<BucketList>> {
     let ctx = load_server(&state, &auth.user, &id).await?;
     ctx.require(ServerAction::ListBuckets)?;
-    let names: Vec<(String, Option<String>)> = if ctx.access.sees_all_buckets() {
-        if ctx.server.restricted_buckets {
-            ctx.server
-                .allowed_buckets
-                .iter()
-                .map(|b| (b.clone(), None))
-                .collect()
-        } else {
-            let client = ctx.client(&state).await?;
-            match client.list_buckets().await {
-                Ok(list) => list,
-                // Credentials limited to some buckets cannot list them all;
-                // fall back to the buckets granted one by one.
-                Err(S3Error::AccessDenied(_)) => ctx
-                    .access
-                    .granted_buckets()
-                    .into_iter()
-                    .map(|b| (b, None))
-                    .collect(),
-                Err(e) => return Err(e.into()),
-            }
+    let lists_provider = ctx.access.sees_all_buckets() && !ctx.server.restricted_buckets;
+    let client = match ctx.client(&state).await {
+        Ok(c) => Some(c),
+        Err(e) if lists_provider => return Err(e),
+        Err(_) => None,
+    };
+    let listed = match &client {
+        Some(c) => match c.list_buckets().await {
+            Ok(list) => Some(list),
+            Err(S3Error::AccessDenied(_)) => None,
+            Err(e) if lists_provider => return Err(e.into()),
+            Err(_) => None,
+        },
+        None => None,
+    };
+
+    let mut stored = state.store.granted_bucket_names(&id).await?;
+    if ctx.server.restricted_buckets {
+        stored.extend(ctx.server.allowed_buckets.iter().cloned());
+        stored.sort();
+        stored.dedup();
+    }
+    let missing = match &client {
+        Some(c) => confirmed_missing(c, listed.as_deref(), stored).await,
+        None => vec![],
+    };
+    forget_missing(&state, &id, &missing).await;
+
+    let created_of = |name: &str| {
+        listed
+            .as_ref()
+            .and_then(|l| l.iter().find(|(n, _)| n == name))
+            .and_then(|(_, c)| c.clone())
+    };
+    let names: Vec<String> = if lists_provider {
+        match &listed {
+            Some(list) => list.iter().map(|(n, _)| n.clone()).collect(),
+            // Credentials limited to some buckets cannot list them all;
+            // fall back to the buckets granted one by one.
+            None => ctx.access.granted_buckets(),
         }
+    } else if ctx.access.sees_all_buckets() {
+        ctx.server.allowed_buckets.clone()
     } else {
-        ctx.access
-            .granted_buckets()
-            .into_iter()
-            .map(|b| (b, None))
-            .collect()
+        ctx.access.granted_buckets()
     };
     let buckets = names
         .into_iter()
-        .filter_map(|(name, created)| {
+        .filter(|name| !missing.contains(name))
+        .filter_map(|name| {
             let access = ctx.access.bucket_access(&name)?;
+            let creation_date = created_of(&name);
             Some(S3Bucket {
                 name,
-                creation_date: created,
+                creation_date,
                 user_role: access.role,
                 folders: access.folders,
             })
@@ -202,5 +278,72 @@ pub async fn remove(
     state.store.set_allowed_buckets(&id, true, list).await?;
     state.store.remove_bucket_grants(&id, &bucket).await?;
     ctx.record(&state, &auth.user, "bucket.remove", None, json!({}));
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Delete request: the caller types the bucket name to confirm.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DestroyBucket {
+    /// Must equal the bucket name.
+    pub confirm_name: String,
+    /// Delete every object, version and incomplete upload first.
+    #[serde(default)]
+    pub empty_first: bool,
+}
+
+/// `POST /api/servers/{id}/buckets/{bucket}/destroy`: delete the bucket in
+/// storage, then forget it everywhere in this app. Owner only.
+///
+/// # Errors
+/// Returns 403 below owner or with a stale session, 400 when the
+/// confirmation does not match, 409 when the bucket is not empty and
+/// `emptyFirst` is off.
+pub async fn destroy(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Path((id, bucket)): Path<(String, String)>,
+    Json(b): Json<DestroyBucket>,
+) -> ApiResult<StatusCode> {
+    let ctx = load_bucket(
+        &state,
+        &auth.user,
+        &id,
+        &bucket,
+        ServerAction::DestroyBucket,
+    )
+    .await?;
+    ctx.server.require(ServerAction::DestroyBucket)?;
+    auth.require_fresh()?;
+    if b.confirm_name != bucket {
+        return Err(ApiError::BadRequest(
+            "Type the bucket name exactly to confirm".into(),
+        ));
+    }
+    let result = ctx.client.delete_bucket(&bucket, b.empty_first).await;
+    match result {
+        Ok(()) | Err(S3Error::NotFound(_)) => {}
+        Err(e) => {
+            if b.empty_first {
+                // Some objects may already be gone; the log should say so.
+                ctx.record_unconfirmed(
+                    &state,
+                    &auth.user,
+                    "bucket.delete",
+                    None,
+                    json!({ "emptied": true }),
+                );
+            }
+            return Err(e.into());
+        }
+    }
+    state.store.forget_bucket(&id, &bucket).await?;
+    ctx.record(
+        &state,
+        &auth.user,
+        "bucket.delete",
+        None,
+        json!({ "emptied": b.empty_first }),
+    );
     Ok(StatusCode::NO_CONTENT)
 }

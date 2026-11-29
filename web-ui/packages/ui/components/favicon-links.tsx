@@ -1,4 +1,5 @@
-// no icon yet: an empty data URL stops browsers requesting /favicon.ico.
-const FAVICON_LINKS = <link rel="icon" href="data:," />;
+const FAVICON_LINKS = (
+   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+);
 
 export { FAVICON_LINKS };

@@ -50,7 +50,7 @@ const RemoveBucketDialog = ({
          open={open}
          closable={!removeBucket.isPending}
          onClose={close}
-         title="Remove bucket"
+         title="Remove from this server"
          description={
             <>
                This removes{" "}
@@ -62,7 +62,7 @@ const RemoveBucketDialog = ({
          }
          error={error?.message}
          confirmDisabled={blocked}
-         confirmLabel="Remove bucket"
+         confirmLabel="Remove from server"
          isPending={removeBucket.isPending}
          onConfirm={confirm}
       />

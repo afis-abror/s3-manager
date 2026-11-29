@@ -72,7 +72,7 @@ const GridPagination = () => {
    return (
       <nav
          aria-label="Pagination"
-         className="flex h-12 min-w-0 w-full shrink-0 items-center justify-end gap-2 border-t border-viewerborder px-2 sm:gap-4 sm:px-4 md:justify-between"
+         className="flex h-14 min-w-0 w-full shrink-0 pointer-coarse:h-16 items-center justify-end gap-2 border-t border-viewerborder px-2 sm:gap-4 sm:px-4 md:justify-between"
       >
          <span className="hidden min-w-0 truncate text-sm text-viewertext tabular-nums md:block">
             {gridReady ? summary : ""}

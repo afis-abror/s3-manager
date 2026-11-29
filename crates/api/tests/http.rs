@@ -522,3 +522,150 @@ async fn server_create_permission_and_admin_guards() {
     .await;
     assert_eq!(s, StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn owners_delete_buckets_and_missing_buckets_are_forgotten() {
+    let _g = LOCK.lock().await;
+    let Some(ctx) = setup().await else { return };
+    let app = &ctx.app;
+    let admin = login(app, "admin", "admin-password").await;
+    let (_, me) = call(app, "GET", "/api/me", Some(&admin), None).await;
+    let admin_id = me["user"]["id"].as_str().unwrap().to_owned();
+    let (_, srv) = call(
+        app,
+        "POST",
+        "/api/servers",
+        Some(&admin),
+        Some(json!({"encryptedCredentials": creds(&ctx, &admin_id), "serverName": "Local"})),
+    )
+    .await;
+    let sid = srv["server"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(srv["server"]["canDeleteBuckets"], true);
+    assert_eq!(srv["server"]["canRemoveBuckets"], false, "not restricted");
+
+    let doomed = "s3m-destroy-test";
+    let gone = "s3m-vanish-test";
+    for b in [doomed, gone] {
+        let (s, v) = call(
+            app,
+            "POST",
+            &format!("/api/servers/{sid}/buckets"),
+            Some(&admin),
+            Some(json!({"bucketName": b})),
+        )
+        .await;
+        assert!(
+            s == StatusCode::CREATED || s == StatusCode::CONFLICT,
+            "{s} {v}"
+        );
+    }
+    let put = format!("/api/servers/{sid}/buckets/{doomed}/objects/v3/upload?objectKey=a/b.txt");
+    assert_eq!(upload(app, &admin, &put, b"x").await, StatusCode::CREATED);
+    let (_, role) = call(
+        app,
+        "POST",
+        "/api/roles",
+        Some(&admin),
+        Some(json!({"name": "readers"})),
+    )
+    .await;
+    let share = json!({
+        "subject": {"type": "role", "id": role["id"]},
+        "role": "VIEWER",
+        "allBuckets": false,
+        "grants": [
+            {"bucketName": doomed, "role": "VIEWER", "folders": null},
+            {"bucketName": gone, "role": "VIEWER", "folders": null}
+        ]
+    });
+    let (s, v) = call(
+        app,
+        "POST",
+        &format!("/api/servers/{sid}/shares"),
+        Some(&admin),
+        Some(share),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+
+    let destroy = format!("/api/servers/{sid}/buckets/{doomed}/destroy");
+    let (s, _) = call(
+        app,
+        "POST",
+        &destroy,
+        Some(&admin),
+        Some(json!({"confirmName": "nope"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, v) = call(
+        app,
+        "POST",
+        &destroy,
+        Some(&admin),
+        Some(json!({"confirmName": doomed})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CONFLICT, "not empty: {v}");
+    let (s, v) = call(
+        app,
+        "POST",
+        &destroy,
+        Some(&admin),
+        Some(json!({"confirmName": doomed, "emptyFirst": true})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NO_CONTENT, "{v}");
+
+    // A bucket deleted behind the app's back disappears from grants on the next listing.
+    let client = s3::ServerClient::connect(
+        ServerCredentials {
+            endpoint: ctx.endpoint.clone(),
+            region: "us-east-1".into(),
+            access_key: std::env::var("S3_TEST_ACCESS_KEY").unwrap_or_else(|_| "s3madmin".into()),
+            secret_key: std::env::var("S3_TEST_SECRET_KEY")
+                .unwrap_or_else(|_| "s3madmin-secret".into()),
+            session_token: None,
+        },
+        s3::EndpointPolicy {
+            allow_private: true,
+            allow_insecure: true,
+        },
+        std::time::Duration::from_secs(30),
+    )
+    .await
+    .unwrap();
+    client.delete_bucket(gone, true).await.unwrap();
+
+    let (_, list) = call(
+        app,
+        "GET",
+        &format!("/api/servers/{sid}/buckets"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    let names: Vec<&str> = list["buckets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|b| b["name"].as_str())
+        .collect();
+    assert!(
+        !names.contains(&doomed) && !names.contains(&gone),
+        "{names:?}"
+    );
+    let (_, shares) = call(
+        app,
+        "GET",
+        &format!("/api/servers/{sid}/shares"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(
+        shares["shares"][0]["grants"].as_array().unwrap().len(),
+        0,
+        "{shares}"
+    );
+}

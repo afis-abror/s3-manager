@@ -7,7 +7,8 @@ backend in `crates/` is new code.
 
 S3 Manager is not S3 Viewer and does not come from May Inc. The S3 Viewer name,
 logo, favicons and app icons are not part of the MIT grant, so they were
-removed. The UI shows a plain text wordmark until this project has its own logo.
+removed. S3 Manager uses its own interim bucket mark (`web-ui/components/Brand/logo-mark.tsx`,
+`web-ui/public/favicon.svg`) until it has a final logo.
 
 ## Third-party trademarks
 

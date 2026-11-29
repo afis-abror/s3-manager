@@ -7,6 +7,8 @@ const API_DEV_ORIGIN = process.env.API_DEV_ORIGIN ?? "http://localhost:7790";
 const nextConfig: NextConfig = {
    // production builds are static files the Rust server serves
    output: isProduction ? "export" : undefined,
+   // dev gets its own build folder so a production build never breaks a running dev server
+   distDir: isProduction ? ".next" : ".next-dev",
    reactStrictMode: true,
    poweredByHeader: false,
    images: { unoptimized: true },

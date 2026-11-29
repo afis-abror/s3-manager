@@ -640,6 +640,56 @@ impl Store {
         Ok(())
     }
 
+    /// Every bucket name any share on a server grants, for reconciling against
+    /// what storage still has.
+    ///
+    /// # Errors
+    /// Returns [`Error::Storage`] on a database failure.
+    pub async fn granted_bucket_names(&self, server_id: &str) -> Result<Vec<String>> {
+        let share_ids: Vec<String> = server_shares::Entity::find()
+            .select_only()
+            .column(server_shares::Column::Id)
+            .filter(server_shares::Column::ServerId.eq(server_id))
+            .into_tuple()
+            .all(&self.conn)
+            .await
+            .map_err(db_err)?;
+        if share_ids.is_empty() {
+            return Ok(vec![]);
+        }
+        let mut names: Vec<String> = share_bucket_grants::Entity::find()
+            .select_only()
+            .column(share_bucket_grants::Column::BucketName)
+            .filter(share_bucket_grants::Column::ShareId.is_in(share_ids))
+            .into_tuple()
+            .all(&self.conn)
+            .await
+            .map_err(db_err)?;
+        names.sort();
+        names.dedup();
+        Ok(names)
+    }
+
+    /// Forget a bucket that no longer exists: drop it from the allow-list and
+    /// from every grant on the server.
+    ///
+    /// # Errors
+    /// Returns [`Error::Storage`] on a database failure.
+    pub async fn forget_bucket(&self, server_id: &str, bucket: &str) -> Result<()> {
+        if let Some(server) = self.get_server(server_id).await? {
+            if server.allowed_buckets.iter().any(|b| b == bucket) {
+                let list = server
+                    .allowed_buckets
+                    .into_iter()
+                    .filter(|b| b != bucket)
+                    .collect();
+                self.set_allowed_buckets(server_id, server.restricted_buckets, list)
+                    .await?;
+            }
+        }
+        self.remove_bucket_grants(server_id, bucket).await
+    }
+
     /// Find users and roles whose name matches `query`, for the share picker.
     ///
     /// # Errors

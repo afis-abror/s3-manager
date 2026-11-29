@@ -48,7 +48,7 @@ const NotFoundState = ({
                   variant="destructive"
                   onClick={() => setConfirming(true)}
                >
-                  Remove bucket
+                  Remove from server
                </Button>
                <RemoveBucketDialog
                   bucketName={bucketName}

@@ -108,6 +108,45 @@ impl ServerClient {
             .await
     }
 
+    /// Whether a bucket exists. `Ok(false)` only when storage answers that it
+    /// does not; access errors and outages are returned as errors so callers
+    /// never mistake them for a deleted bucket.
+    ///
+    /// # Errors
+    /// Returns the classified provider error for anything but not-found.
+    pub async fn bucket_exists(&self, name: &str) -> S3Result<bool> {
+        let client = self.for_bucket(name).await;
+        match client.head_bucket().bucket(name).send().await {
+            Ok(_) => Ok(true),
+            Err(e) => match classify(e, "Bucket") {
+                S3Error::NotFound(_) => Ok(false),
+                other => Err(other),
+            },
+        }
+    }
+
+    /// Delete a bucket from storage. With `empty_first`, every object
+    /// version, delete marker and incomplete upload goes first; without it,
+    /// a non-empty bucket fails with [`S3Error::Conflict`].
+    ///
+    /// # Errors
+    /// Returns [`S3Error::Conflict`] for a non-empty bucket, or the classified
+    /// provider error.
+    pub async fn delete_bucket(&self, name: &str, empty_first: bool) -> S3Result<()> {
+        let bucket = self.bucket(name).await;
+        if empty_first {
+            bucket.empty().await?;
+        }
+        bucket
+            .client()
+            .delete_bucket()
+            .bucket(name)
+            .send()
+            .await
+            .map_err(|e| classify(e, "Bucket"))?;
+        Ok(())
+    }
+
     /// Create a bucket in the configured region.
     ///
     /// # Errors
@@ -718,6 +757,133 @@ impl Bucket {
             .await
             .map_err(|e| classify(e, "Object"))?;
         self.settings(key).await
+    }
+}
+
+impl Bucket {
+    /// Remove every object version, delete marker and incomplete multipart
+    /// upload. Falls back to plain listing on providers without versioning.
+    async fn empty(&self) -> S3Result<()> {
+        use aws_sdk_s3::types::{Delete, ObjectIdentifier};
+        let mut batch: Vec<ObjectIdentifier> = Vec::with_capacity(1000);
+        let flush = |items: Vec<ObjectIdentifier>| async move {
+            if items.is_empty() {
+                return Ok(());
+            }
+            let delete = Delete::builder()
+                .set_objects(Some(items))
+                .quiet(true)
+                .build()
+                .map_err(|e| S3Error::Invalid(e.to_string()))?;
+            let out = self
+                .client
+                .delete_objects()
+                .bucket(&self.name)
+                .delete(delete)
+                .send()
+                .await
+                .map_err(|e| classify(e, "Bucket"))?;
+            match out.errors().first() {
+                Some(err) => Err(S3Error::Unavailable(format!(
+                    "Couldn't delete {}: {}",
+                    err.key().unwrap_or("an object"),
+                    err.message().unwrap_or("storage refused")
+                ))),
+                None => Ok(()),
+            }
+        };
+        let ident = |key: &str, version: Option<&str>| {
+            ObjectIdentifier::builder()
+                .key(key)
+                .set_version_id(version.map(str::to_owned))
+                .build()
+                .map_err(|e| S3Error::Invalid(e.to_string()))
+        };
+
+        let versioned = self
+            .client
+            .list_object_versions()
+            .bucket(&self.name)
+            .max_keys(1)
+            .send()
+            .await
+            .is_ok();
+        if versioned {
+            let (mut key_marker, mut version_marker): (Option<String>, Option<String>) =
+                (None, None);
+            loop {
+                let page = self
+                    .client
+                    .list_object_versions()
+                    .bucket(&self.name)
+                    .set_key_marker(key_marker.clone())
+                    .set_version_id_marker(version_marker.clone())
+                    .send()
+                    .await
+                    .map_err(|e| classify(e, "Bucket"))?;
+                for v in page.versions() {
+                    if let Some(k) = v.key() {
+                        batch.push(ident(k, v.version_id())?);
+                    }
+                }
+                for m in page.delete_markers() {
+                    if let Some(k) = m.key() {
+                        batch.push(ident(k, m.version_id())?);
+                    }
+                }
+                if batch.len() >= 1000 || !page.is_truncated().unwrap_or(false) {
+                    flush(std::mem::take(&mut batch)).await?;
+                }
+                if !page.is_truncated().unwrap_or(false) {
+                    break;
+                }
+                key_marker = page.next_key_marker().map(str::to_owned);
+                version_marker = page.next_version_id_marker().map(str::to_owned);
+            }
+        }
+        // Unversioned providers, and anything the version listing missed.
+        let mut last_first: Option<String> = None;
+        loop {
+            let page = self
+                .client
+                .list_objects_v2()
+                .bucket(&self.name)
+                .max_keys(1000)
+                .send()
+                .await
+                .map_err(|e| classify(e, "Bucket"))?;
+            let keys: Vec<ObjectIdentifier> = page
+                .contents()
+                .iter()
+                .filter_map(|o| o.key())
+                .map(|k| ident(k, None))
+                .collect::<S3Result<_>>()?;
+            if keys.is_empty() {
+                break;
+            }
+            let first = page
+                .contents()
+                .first()
+                .and_then(|o| o.key())
+                .map(str::to_owned);
+            if first.is_some() && first == last_first {
+                return Err(S3Error::Unavailable(
+                    "Storage reported the objects deleted but still lists them".into(),
+                ));
+            }
+            last_first = first;
+            flush(keys).await?;
+        }
+        loop {
+            let page = self.list_uploads("", None, None).await?;
+            if page.uploads.is_empty() {
+                break;
+            }
+            for u in page.uploads {
+                self.abort_upload(&u.key, &u.upload_id).await?;
+            }
+        }
+        Ok(())
     }
 }
 

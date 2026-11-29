@@ -37,7 +37,10 @@ type ServerInfo = {
    provider: Provider;
    capabilities: StorageCapabilities;
    canCreateBucket: boolean;
+   /** Take buckets off a restricted server's list; storage is untouched. */
    canRemoveBuckets: boolean;
+   /** Delete buckets from storage (owners). */
+   canDeleteBuckets: boolean;
    /** The caller may add, change or remove shares. */
    canShare: boolean;
    /** The caller reached it through a share rather than owning it. */
