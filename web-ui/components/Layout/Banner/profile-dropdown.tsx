@@ -1,47 +1,21 @@
 import Avatar from "@/components/avatar";
 import { authClient, requestSignOut } from "@/lib/auth";
-import usePrefetchSettings from "@/lib/hooks/queries/usePrefetchSettings";
 import { supportUrl } from "@/lib/site-config";
-import { isModifiedClick } from "@/lib/utils/events";
 import { toastFailure } from "@/lib/utils/toast";
-import { GITHUB_URL, SITE_PATHS } from "@s3m/shared";
+import { GITHUB_URL } from "@s3m/shared";
 import {
    DropdownMenu,
    DropdownMenuContent,
    DropdownMenuItem,
    DropdownMenuSeparator,
-   DropdownMenuShortcut,
    DropdownMenuTrigger,
 } from "@s3m/ui/components/dropdown-menu";
 import { FOCUS_RING } from "@s3m/ui/lib/classes";
-import { Code2, LifeBuoy, LogOut, Settings } from "lucide-react";
-import Link from "next/link";
-import { useRouter } from "next/router";
-import { useEffect, useRef, useState } from "react";
+import { Code2, LifeBuoy, LogOut } from "lucide-react";
 
 const ProfileDropdown = () => {
    const { data: session } = authClient.useSession();
    const user = session?.user;
-   const router = useRouter();
-   const [open, setOpen] = useState(false);
-   const modifiedClick = useRef(false);
-   const prefetch = usePrefetchSettings();
-
-   useEffect(() => {
-      if (!open) return;
-      const close = () => setOpen(false);
-      router.events.on("routeChangeComplete", close);
-      router.events.on("routeChangeError", close);
-      return () => {
-         router.events.off("routeChangeComplete", close);
-         router.events.off("routeChangeError", close);
-      };
-   }, [open, router.events]);
-
-   const holdOpenUntilRouted = (href: string) => (event: Event) => {
-      if (modifiedClick.current || router.asPath === href) return;
-      event.preventDefault();
-   };
 
    if (!user) {
       return (
@@ -53,7 +27,7 @@ const ProfileDropdown = () => {
    }
 
    return (
-      <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenu>
          <DropdownMenuTrigger
             aria-label="Account menu"
             className={`flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full outline-none pointer-coarse:size-11 ${FOCUS_RING}`}
@@ -70,23 +44,6 @@ const ProfileDropdown = () => {
                </span>
             </div>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-               asChild
-               onSelect={holdOpenUntilRouted(SITE_PATHS.settingsProfile)}
-            >
-               <Link
-                  href={SITE_PATHS.settingsProfile}
-                  onPointerEnter={() => prefetch(SITE_PATHS.settingsProfile)}
-                  onFocus={() => prefetch(SITE_PATHS.settingsProfile)}
-                  onClick={(event) => {
-                     modifiedClick.current = isModifiedClick(event);
-                  }}
-               >
-                  <Settings aria-hidden="true" />
-                  Settings
-                  <DropdownMenuShortcut keys="g s" />
-               </Link>
-            </DropdownMenuItem>
             <DropdownMenuItem asChild>
                <a href={GITHUB_URL} target="_blank" rel="noreferrer">
                   <Code2 aria-hidden="true" />

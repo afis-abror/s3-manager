@@ -72,9 +72,6 @@ vi.mock("@/lib/stores/session-store", () => ({
    default: (select: (state: { serverId: string }) => unknown) =>
       select({ serverId: "server-1" }),
 }));
-vi.mock("@s3m/ui/components/sidebar", () => ({
-   useSidebar: () => ({ toggleSidebar: vi.fn() }),
-}));
 vi.mock("@s3m/ui/components/toast", () => ({ toast: {} }));
 
 import { onListingChanged } from "@/lib/listing-events";

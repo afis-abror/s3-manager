@@ -11,7 +11,6 @@ import { getQueryClient } from "@/lib/query-client";
 import { ShortcutsProvider } from "@/lib/shortcuts";
 import { PRODUCT_NAME } from "@s3m/shared";
 import { FAVICON_LINKS } from "@s3m/ui/components/favicon-links";
-import { SidebarProvider } from "@s3m/ui/components/sidebar";
 import Toaster from "@s3m/ui/components/toast";
 import { TooltipProvider } from "@s3m/ui/components/tooltip";
 import "../packages/ui/styles/globals.css";
@@ -57,13 +56,11 @@ const App = ({ Component, pageProps, router }: AppPropsWithLayout) => {
                <AuthGuard>
                   <TooltipProvider>
                      <ShortcutsProvider>
-                        <SidebarProvider>
-                           {getLayout(<Component {...pageProps} />)}
-                           <CommandMenu />
-                           <ModalManager />
-                           <Toaster />
-                           <HelpDialog />
-                        </SidebarProvider>
+                        {getLayout(<Component {...pageProps} />)}
+                        <CommandMenu />
+                        <ModalManager />
+                        <Toaster />
+                        <HelpDialog />
                      </ShortcutsProvider>
                   </TooltipProvider>
                </AuthGuard>

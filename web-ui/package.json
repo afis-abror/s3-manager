@@ -1,6 +1,6 @@
 {
    "name": "s3-manager-web",
-   "version": "0.1.9005",
+   "version": "0.1.9006",
    "private": true,
    "license": "MIT",
    "type": "module",

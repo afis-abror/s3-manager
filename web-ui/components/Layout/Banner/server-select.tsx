@@ -5,6 +5,7 @@ import { useModalActions } from "@/lib/contexts/modal-context";
 import useServers from "@/lib/hooks/queries/server/useServers";
 import { auditPath, sharingPath } from "@/lib/server-paths";
 import { useUserId } from "@/lib/stores/session-store";
+import useIsDesktop from "@/lib/hooks/useIsDesktop";
 import { Permission, ROLE_LABELS, hasPermission } from "@s3m/permissions";
 import { type ServerInfo } from "@s3m/shared";
 import { Button } from "@s3m/ui/components/button";
@@ -20,7 +21,6 @@ import {
    DropdownMenuSubTrigger,
    DropdownMenuTrigger,
 } from "@s3m/ui/components/dropdown-menu";
-import { useSidebar } from "@s3m/ui/components/sidebar";
 import { Skeleton } from "@s3m/ui/components/skeleton";
 import { FOCUS_RING } from "@s3m/ui/lib/classes";
 import { cn } from "@s3m/ui/lib/utils";
@@ -41,7 +41,8 @@ import { useRouter } from "next/router";
 import { useRef, useState } from "react";
 import ServerLogo from "./server-logo";
 
-const TRIGGER = `flex h-12 w-full cursor-pointer items-center gap-2.5 rounded-lg border border-viewerborder bg-viewerwhite px-3 text-left outline-none transition-colors duration-150 hover:bg-viewergray ${FOCUS_RING}`;
+const TRIGGER =
+   "flex w-full cursor-pointer items-center gap-2.5 rounded-lg border border-viewerborder bg-viewerwhite text-left outline-none transition-colors duration-150 hover:bg-viewergray";
 
 const ServerOption = ({
    server,
@@ -115,7 +116,7 @@ const ServerActions = ({ server }: { server: ServerInfo }) => {
    );
 };
 
-const ServerSelect = () => {
+const ServerSelect = ({ compact = false }: { compact?: boolean }) => {
    const { open: openModal } = useModalActions();
    const canConnect = useGlobalPermission("server.create");
    const {
@@ -134,12 +135,16 @@ const ServerSelect = () => {
    } = useServers();
    const switchServer = useSwitchServer();
    const userId = useUserId();
-   const { isDesktop } = useSidebar();
+   const isDesktop = useIsDesktop();
    const [open, setOpen] = useState(false);
    const pointerType = useRef("");
 
    if (!userId || isLoading) {
-      return <Skeleton className="h-12 w-full rounded-lg" />;
+      return (
+         <Skeleton
+            className={cn("rounded-lg", compact ? "h-9 w-28" : "h-12 w-full")}
+         />
+      );
    }
 
    if (
@@ -152,7 +157,10 @@ const ServerSelect = () => {
       return (
          <div
             role="alert"
-            className="flex h-12 w-full min-w-0 items-center gap-2 rounded-lg border border-viewerborder py-1 pr-1 pl-3"
+            className={cn(
+               "flex w-full min-w-0 items-center gap-2 rounded-lg border border-viewerborder py-1 pr-1",
+               compact ? "h-9 pl-2" : "h-12 pl-3"
+            )}
          >
             <CircleAlert
                aria-hidden="true"
@@ -163,7 +171,10 @@ const ServerSelect = () => {
                   Couldn&apos;t load server
                </span>
                <span
-                  className="truncate text-xs text-viewertext"
+                  className={cn(
+                     "truncate text-xs text-viewertext",
+                     compact && "hidden"
+                  )}
                   title={serverError.message}
                >
                   {serverError.message}
@@ -185,14 +196,21 @@ const ServerSelect = () => {
    if (!currentServer && !servers.length && !hasNextPage && !serverListError) {
       if (!canConnect)
          return (
-            <p className="px-1 text-sm text-viewertext">
-               No servers are shared with you yet.
+            <p
+               title="No servers are shared with you yet."
+               className={cn(
+                  "px-1 text-sm text-viewertext",
+                  compact && "truncate"
+               )}
+            >
+               {compact ? "No servers" : "No servers are shared with you yet."}
             </p>
          );
       return (
          <Button
             variant="outline"
-            className="h-12 w-full"
+            size={compact ? "sm" : "default"}
+            className={compact ? undefined : "h-12 w-full"}
             onClick={() => openModal("connect", {})}
          >
             <CirclePlus aria-hidden="true" />
@@ -214,17 +232,24 @@ const ServerSelect = () => {
                   ? `Switch server, current: ${currentServer.name}`
                   : "Switch server"
             }
-            className={TRIGGER}
+            title={currentServer?.name}
+            className={cn(
+               TRIGGER,
+               FOCUS_RING,
+               compact ? "h-9 px-2.5" : "h-12 px-3"
+            )}
          >
             {currentServer && <ServerLogo provider={currentServer.provider} />}
-            <span className="flex min-w-0 flex-1 flex-col">
-               <span
-                  title={currentServer?.name}
-                  className="min-w-0 flex-1 truncate text-sm font-medium text-viewerblack"
-               >
+            <span
+               className={cn(
+                  "flex min-w-0 flex-1 flex-col",
+                  compact && "hidden sm:flex"
+               )}
+            >
+               <span className="min-w-0 flex-1 truncate text-sm font-medium text-viewerblack">
                   {currentServer?.name ?? "Choose a server"}
                </span>
-               {currentServer && (
+               {currentServer && !compact && (
                   <span className="truncate text-xs text-viewertext">
                      {ROLE_LABELS[currentServer.userRole]}
                   </span>
@@ -236,8 +261,11 @@ const ServerSelect = () => {
             />
          </DropdownMenuTrigger>
          <DropdownMenuContent
-            align="start"
-            className="w-[var(--radix-dropdown-menu-trigger-width)] min-w-64"
+            align={compact ? "end" : "start"}
+            className={cn(
+               "min-w-64",
+               !compact && "w-[var(--radix-dropdown-menu-trigger-width)]"
+            )}
          >
             <DropdownMenuLabel>Servers</DropdownMenuLabel>
             {serverError && (

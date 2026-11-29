@@ -29,7 +29,6 @@ import {
 import { toastFailure } from "@/lib/utils/toast";
 import { Permission, ROLE_LABELS, hasPermission } from "@s3m/permissions";
 import { SITE_PATHS } from "@s3m/shared";
-import { useSidebar } from "@s3m/ui/components/sidebar";
 import {
    ArrowRightLeft,
    CirclePlus,
@@ -40,7 +39,6 @@ import {
    LayoutDashboard,
    LifeBuoy,
    LogOut,
-   PanelLeft,
    PenLine,
    Plus,
    Trash2,
@@ -74,7 +72,6 @@ const useCommands = (): CommandItem[] => {
    const { buckets, currentBucket } = useBuckets(bucketName);
    const switchServer = useSwitchServer();
    const { setHelpOpen } = useShortcutRegistry();
-   const { toggleSidebar } = useSidebar();
    const { open: openModal, openScoped } = useModalActions();
 
    const folderPrefix = prefixFromSegments(route.path);
@@ -318,15 +315,6 @@ const useCommands = (): CommandItem[] => {
 
       commands.push(
          {
-            id: "action:toggle-sidebar",
-            group: "Actions",
-            label: "Toggle sidebar",
-            keywords: "hide show collapse expand panel navigation",
-            icon: PanelLeft,
-            shortcut: "mod b",
-            run: toggleSidebar,
-         },
-         {
             id: "action:shortcuts",
             group: "Actions",
             label: "Keyboard shortcuts",
@@ -382,7 +370,6 @@ const useCommands = (): CommandItem[] => {
       refetch,
       setHelpOpen,
       switchServer,
-      toggleSidebar,
    ]);
 };
 

@@ -1,4 +1,4 @@
-import ServerLogo from "@/components/Layout/Sidebar/Servers/server-logo";
+import ServerLogo from "@/components/Layout/Banner/server-logo";
 import useSessionServer from "@/lib/hooks/queries/server/useSessionServer";
 import { PROVIDER_NAMES } from "@/lib/constants";
 import { ROLE_LABELS } from "@s3m/permissions";

@@ -19,8 +19,8 @@ vi.mock("@/lib/contexts/modal-context", () => ({
    useModalActions: () => ({ open: vi.fn() }),
 }));
 vi.mock("@/lib/stores/session-store", () => ({ useUserId: () => "user" }));
-vi.mock("@s3m/ui/components/sidebar", () => ({
-   useSidebar: () => ({ isDesktop: h.isDesktop }),
+vi.mock("@/lib/hooks/useIsDesktop", () => ({
+   default: () => h.isDesktop,
 }));
 vi.mock("next/router", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/lib/hooks/useGlobalPermission", () => ({

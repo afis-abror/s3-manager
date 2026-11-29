@@ -19,11 +19,7 @@ vi.mock("@/lib/stores/upload-store/upload-store", () => ({
    default: (select: (state: { order: string[] }) => unknown) =>
       select({ order: [] }),
 }));
-vi.mock("@s3m/ui/components/sidebar", () => ({
-   useSidebar: () => ({ openMobile: false }),
-}));
 vi.mock("@/components/Layout/Banner/banner", () => ({ default: () => null }));
-vi.mock("./sidebar", () => ({ ViewerSidebar: () => null }));
 vi.mock("./upload-progress", () => ({ default: () => null }));
 
 import ViewerLayout from "./index";

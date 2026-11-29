@@ -7,8 +7,6 @@
    --color-viewerblue: #3658c1;
    --color-viewerdarkblue: #253977;
    --color-viewerwhite: #ffffff;
-   /* the sidebar sits a step below the page surface so the rail reads as chrome, not content */
-   --color-viewerpanel: #fafbfc;
    --color-viewerborder: #e1e4ea;
    /* 3.2:1 on white, the WCAG minimum for a checkbox edge; text fields keep the lighter border so they match outline buttons */
    --color-viewercontrolborder: #868fa1;

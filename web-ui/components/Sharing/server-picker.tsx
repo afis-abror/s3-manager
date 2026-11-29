@@ -1,4 +1,4 @@
-import ServerLogo from "@/components/Layout/Sidebar/Servers/server-logo";
+import ServerLogo from "@/components/Layout/Banner/server-logo";
 import { ROLE_LABELS } from "@s3m/permissions";
 import type { ServerInfo } from "@s3m/shared";
 import {
