@@ -1,10 +1,7 @@
-# Runtime image only. It packages a prebuilt static binary and, in the default
-# target, the exported web UI; no compiler, package manager or shell is
-# included. Build both on the host first with `make static`.
-#
-# Targets:
-#   server  the binary alone; the UI is served elsewhere.
-#   bundle  the binary plus the UI on one port, for Docker Compose (default).
+# Server image only: the prebuilt static binary, no compiler, package manager
+# or shell. Build the binary on the host first (`make build-rust-static`). The
+# web UI ships in its own image (web-ui/Dockerfile), so Docker Compose and
+# Kubernetes run the same two images; see docs/deployment.md.
 
 # A CA bundle so TLS to storage providers works from a scratch image.
 FROM alpine:3.20 AS certs
@@ -25,8 +22,3 @@ EXPOSE 8080
 # must be writable by it for generated secrets.
 USER 65532:65532
 ENTRYPOINT ["/s3m-app"]
-
-FROM server AS bundle
-
-COPY web-ui/out /web
-ENV S3M_WEB_DIR=/web

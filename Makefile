@@ -1,8 +1,9 @@
 # s3-manager.
 #
-# Deployment is Docker Compose: `make static` builds the artifacts (exported
-# web UI + static musl binary), then `make up` starts Postgres and the binary
-# serving both the API and the UI. Run `make help` for the target list.
+# Local stack is Docker Compose: `make static` builds the artifacts (exported
+# web UI + static musl binary), then `make up` starts Postgres, the server and
+# the web container, the same two images Kubernetes runs (docs/deployment.md).
+# Run `make help` for the target list.
 #
 # Environment is read from `.env` when present (see .env.sample).
 ifneq (,$(wildcard .env))
@@ -27,7 +28,7 @@ help:
 	@echo "  up             Build artifacts and start everything with Docker Compose"
 	@echo "  down           Stop the compose stack (keeps data)"
 	@echo "  destroy        Stop the stack and delete all data"
-	@echo "  logs           Follow the app service logs"
+	@echo "  logs           Follow the server and web logs"
 	@echo "  dev-deps       Start Postgres and the local S3 for development and tests"
 	@echo "  test           Run the Rust tests (DB and S3 tests skip without the dev stack)"
 	@echo "  test-all       Run the Rust tests against the dev stack"
@@ -55,7 +56,7 @@ destroy:
 	@echo "stack and volumes removed"
 
 logs:
-	docker compose logs -f app
+	docker compose logs -f server web
 
 ps:
 	docker compose --profile dev ps

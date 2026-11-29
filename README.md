@@ -67,8 +67,10 @@ password under Settings. To connect the local S3, use endpoint
 `http://127.0.0.1:9000`, region `us-east-1`, key `s3madmin`, secret
 `s3madmin-secret`.
 
-All in one container: `make up` builds the UI and a static binary and starts
-them with Postgres on http://localhost:8080.
+The local stack: `make up` builds the UI and a static binary and starts them
+as two containers, `server` and `web`, with Postgres on http://localhost:8080.
+Deploying with Docker Compose or Kubernetes is in
+[docs/deployment.md](docs/deployment.md).
 
 Tests: `make test-all` runs the Rust tests against the dev stack; `make check`
 adds lint, UI tests and the UI build.

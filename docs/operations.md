@@ -12,17 +12,10 @@ works without configuration.
 | server | `server` | `afisme/s3-manager:vX.Y.Z` | a `v*` tag, `.github/workflows/server.yml` |
 | web | `web` | `afisme/s3-manager-web:sha-<commit>` | a push to `main` touching `web-ui/`, `.github/workflows/web.yml` |
 
-The ingress sends `/api/` and `/auth/` to `server` and everything else to
-`web`. The web image is nginx serving `web-ui/out` with the same file lookup,
-404 page and headers as `crates/api/src/web.rs`; keep `web-ui/nginx.conf` in
-step when that file changes.
-
-Each workflow tests, builds, pushes to Docker Hub, prunes all but the newest
-four release tags, then rolls out the new image by digest. The server
-Deployment uses `Recreate`, so migrations never run from two versions at once.
-
-To release the server, bump the root `Cargo.toml` version on `main`, then tag
-that commit `v<version>`. The workflow refuses a tag that does not match.
+The manifests, routing, configuration and release flow are in
+[deployment.md](deployment.md). The web image is nginx serving `web-ui/out`
+with the same file lookup, 404 page and headers as `crates/api/src/web.rs`;
+keep `web-ui/nginx.conf` in step when that file changes.
 
 ### Secrets
 
@@ -66,9 +59,11 @@ region `us-east-1`, access key `s3madmin`, secret `s3madmin-secret`.
 
 ## The compose stack
 
-`make up` builds the static binary and the exported UI, then starts Postgres
-and the app on `http://localhost:8080`. Generated secrets live in the
-`s3m-appdata` volume; `make destroy` deletes them along with the database.
+`make up` builds the static binary and the exported UI, then starts Postgres,
+`server` and `web` on `http://localhost:8080`; `web` proxies `/api/` and
+`/auth/` to `server`. Generated secrets live in the `s3m-appdata` volume;
+`make destroy` deletes them along with the database. See
+[deployment.md](deployment.md#docker-compose).
 
 ## Backups
 

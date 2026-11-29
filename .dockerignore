@@ -1,9 +1,8 @@
-# Keep the build context lean, but let the prebuilt artifacts the scratch
-# Dockerfile copies through: the staged static binary and the exported UI.
+# Keep the build context lean, but let through the staged static binary the
+# scratch Dockerfile copies. The UI has its own context (web-ui/).
 target/*
 !target/s3m-app
-web-ui/node_modules
-web-ui/.next
+web-ui
 .git
 .env
 .auth

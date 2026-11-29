@@ -1,3 +1,7 @@
+# The same two images as Kubernetes: `server` (Dockerfile) and `web`
+# (web-ui/Dockerfile). `make up` builds the binary and the exported UI first.
+# The web container stands in for the ingress and proxies /api/ and /auth/
+# to the server. See docs/deployment.md.
 services:
   postgres:
     image: postgres:17-alpine
@@ -32,11 +36,11 @@ services:
     volumes:
       - s3m-s3data:/data
 
-  app:
+  server:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: s3m-app
+    container_name: s3m-server
     restart: unless-stopped
     depends_on:
       postgres:
@@ -45,16 +49,32 @@ services:
       RUST_LOG: info
       S3M_SERVER__HOST: 0.0.0.0
       S3M_SERVER__PORT: "8080"
-      S3M_WEB_DIR: /web
       S3M_DATA_DIR: /data
       S3M_DATABASE__URL: postgres://s3m:s3m@postgres:5432/s3m
       # The dev S3 runs on the compose network, a private address.
       S3M_S3__ALLOW_PRIVATE_ENDPOINTS: "true"
       S3M_S3__ALLOW_INSECURE_ENDPOINTS: "true"
+    # Reached only through the web container.
+    expose:
+      - "8080"
+    volumes:
+      - s3m-appdata:/data
+
+  web:
+    build:
+      context: web-ui
+      dockerfile: Dockerfile
+    container_name: s3m-web
+    restart: unless-stopped
+    depends_on:
+      - server
+    read_only: true
+    tmpfs:
+      - /tmp
     ports:
       - "${S3M_HTTP_PORT:-8080}:8080"
     volumes:
-      - s3m-appdata:/data
+      - ./deploy/compose/api-proxy.conf:/etc/nginx/s3m.d/api-proxy.conf:ro
 
 volumes:
   s3m-pgdata:
