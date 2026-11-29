@@ -11,7 +11,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.9003"
+version = "0.1.9004"
 edition = "2021"
 license = "MIT"
 authors = ["afis"]
@@ -70,6 +70,8 @@ aws-sdk-s3 = { version = "1", default-features = false, features = [
     "behavior-version-latest",
 ] }
 aws-smithy-types = { version = "1", features = ["http-body-1-x", "rt-tokio"] }
+aws-smithy-http-client = { version = "1", default-features = false, features = ["rustls-aws-lc"] }
+aws-smithy-runtime-api = { version = "1", features = ["client"] }
 async_zip = { version = "0.0.17", features = ["tokio", "deflate"] }
 
 # Config

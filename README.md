@@ -89,7 +89,7 @@ adds lint, UI tests and the UI build.
 - [x] Owners delete buckets from storage; buckets deleted elsewhere drop out of allow-lists and grants
 - [x] Interim logo mark and favicon (a bucket glyph, to be replaced by a final logo)
 - [x] Image publishing and deployment in CI
-- [ ] Pin resolved endpoint addresses in the S3 client (see [docs/notes.md](docs/notes.md))
+- [x] Check endpoint addresses on every S3 connection, not only when a server is saved (see [docs/notes.md](docs/notes.md))
 
 ## License
 

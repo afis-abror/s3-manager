@@ -30,13 +30,19 @@ the envelope to talk to S3. Sharing a server never sends the credentials to
 the people it is shared with. Losing the key in `S3M_DATA_DIR` makes every
 stored credential unreadable; owners would have to enter them again.
 
-## Endpoint checks happen when a client is built (2026-11-29)
+## Endpoint checks run on every connection (2026-11-29)
 
-The SSRF guard resolves the endpoint host when credentials are tested or a
-client is first built, and refuses private, loopback, link-local and cloud
-metadata addresses. A host that later re-resolves to a private address is
-not caught, because the AWS SDK resolves names itself. Pinning resolved
-addresses into the HTTP connector would close that gap.
+The SSRF guard refuses private, loopback, link-local and cloud metadata
+addresses. It runs when credentials are tested, and again inside the S3
+client's DNS resolver on every new connection, so a host that passes the first
+check and later re-resolves to a private address is refused before a socket
+opens. One blocked address refuses the whole lookup. The resolver checks
+names rather than pinning the first answer, so providers that rotate their
+addresses keep working, and AWS's per-bucket hostnames are checked too.
+
+Endpoints typed as an IP address skip DNS and are checked once. Requests sent
+through an HTTP proxy are not covered, because the proxy resolves the name;
+the client is built without one.
 
 ## ETag checks before writes (2026-11-29)
 

@@ -1,12 +1,13 @@
 //! Building S3 clients from stored credentials, and caching them per server.
 
-use crate::endpoint::{check_endpoint, EndpointPolicy};
+use crate::endpoint::{check_endpoint, EndpointPolicy, GuardedResolver};
 use crate::error::S3Result;
 use aws_sdk_s3::config::{
     timeout::TimeoutConfig, BehaviorVersion, Credentials, Region, RequestChecksumCalculation,
-    ResponseChecksumValidation,
+    ResponseChecksumValidation, SharedHttpClient,
 };
 use aws_sdk_s3::Client;
+use aws_smithy_http_client::tls::{self, rustls_provider::CryptoMode};
 use domain::Provider;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -20,6 +21,7 @@ use vault::ServerCredentials;
 #[derive(Debug)]
 pub struct ServerClient {
     base: Client,
+    http: SharedHttpClient,
     creds: ServerCredentials,
     endpoint: Url,
     provider: Provider,
@@ -28,7 +30,15 @@ pub struct ServerClient {
     bucket_region: Mutex<HashMap<String, String>>,
 }
 
+/// An HTTPS client whose every DNS lookup goes through the endpoint policy.
+fn guarded_http(policy: EndpointPolicy) -> SharedHttpClient {
+    aws_smithy_http_client::Builder::new()
+        .tls_provider(tls::Provider::Rustls(CryptoMode::AwsLc))
+        .build_with_resolver(GuardedResolver::new(policy))
+}
+
 fn build(
+    http: &SharedHttpClient,
     creds: &ServerCredentials,
     endpoint: &Url,
     region: &str,
@@ -44,6 +54,7 @@ fn build(
     );
     let cfg = aws_sdk_s3::Config::builder()
         .behavior_version(BehaviorVersion::latest())
+        .http_client(http.clone())
         .region(Region::new(region.to_owned()))
         .endpoint_url(endpoint.as_str().trim_end_matches('/'))
         .credentials_provider(credentials)
@@ -73,9 +84,11 @@ impl ServerClient {
     ) -> S3Result<Self> {
         let endpoint = check_endpoint(&creds.endpoint, policy).await?;
         let provider = Provider::detect(endpoint.host_str().unwrap_or_default());
-        let base = build(&creds, &endpoint, &creds.region, provider, timeout);
+        let http = guarded_http(policy);
+        let base = build(&http, &creds, &endpoint, &creds.region, provider, timeout);
         Ok(Self {
             base,
+            http,
             creds,
             endpoint,
             provider,
@@ -142,6 +155,7 @@ impl ServerClient {
         map.entry(region.clone())
             .or_insert_with(|| {
                 build(
+                    &self.http,
                     &self.creds,
                     &self.endpoint,
                     &region,
@@ -214,4 +228,52 @@ pub(crate) fn iso(t: Option<&aws_sdk_s3::primitives::DateTime>) -> Option<String
     let nanos = t.subsec_nanos();
     chrono::DateTime::from_timestamp(secs, nanos)
         .map(|d| d.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, reason = "tests may unwrap")]
+mod tests {
+    use super::*;
+    use crate::error::S3Error;
+
+    /// The endpoint passed its check, then the name started pointing at a
+    /// blocked address: the request must stop at DNS, not reach the socket.
+    #[tokio::test]
+    async fn requests_to_a_host_that_turned_private_are_refused() {
+        let policy = EndpointPolicy {
+            allow_private: false,
+            allow_insecure: true,
+        };
+        let creds = ServerCredentials {
+            endpoint: "http://localhost:9".into(),
+            region: "us-east-1".into(),
+            access_key: "k".into(),
+            secret_key: "s".into(),
+            session_token: None,
+        };
+        let endpoint = Url::parse(&creds.endpoint).unwrap();
+        let http = guarded_http(policy);
+        let client = ServerClient {
+            base: build(
+                &http,
+                &creds,
+                &endpoint,
+                "us-east-1",
+                Provider::Other,
+                Duration::from_secs(5),
+            ),
+            http,
+            creds,
+            endpoint,
+            provider: Provider::Other,
+            timeout: Duration::from_secs(5),
+            regional: Mutex::new(HashMap::new()),
+            bucket_region: Mutex::new(HashMap::new()),
+        };
+        let got = client.list_buckets().await;
+        assert!(
+            matches!(&got, Err(S3Error::Endpoint(m)) if m == "Endpoint must be a public address"),
+            "expected an endpoint refusal, got {got:?}"
+        );
+    }
 }

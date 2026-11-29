@@ -1,6 +1,7 @@
 //! Errors from talking to a storage provider, sorted into the few kinds the
 //! API turns into status codes.
 
+use crate::endpoint::Refused;
 use aws_sdk_s3::config::http::HttpResponse;
 use aws_sdk_s3::error::{ProvideErrorMetadata, SdkError};
 use thiserror::Error;
@@ -37,6 +38,18 @@ pub enum S3Error {
 /// Result alias.
 pub type S3Result<T> = Result<T, S3Error>;
 
+/// The resolver's refusal, if it is what stopped the request.
+fn refused_lookup<'a>(err: &'a (dyn std::error::Error + 'static)) -> Option<&'a Refused> {
+    let mut next = Some(err);
+    while let Some(e) = next {
+        if let Some(r) = e.downcast_ref::<Refused>() {
+            return Some(r);
+        }
+        next = e.source();
+    }
+    None
+}
+
 /// Classify an SDK error. `what` names the thing for not-found messages.
 pub(crate) fn classify<E>(err: SdkError<E, HttpResponse>, what: &str) -> S3Error
 where
@@ -48,6 +61,9 @@ where
     match &err {
         SdkError::TimeoutError(_) => return S3Error::Unavailable("Storage timed out".into()),
         SdkError::DispatchFailure(e) => {
+            if let Some(refused) = refused_lookup(&err) {
+                return S3Error::Endpoint(refused.0.clone());
+            }
             tracing::debug!(error = ?e, "s3 dispatch failure");
             return S3Error::Unavailable("Can't reach the storage endpoint".into());
         }

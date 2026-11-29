@@ -2,11 +2,14 @@
 //! it, so a URL pointing at an internal address would let them probe the
 //! network (SSRF). Ported from s3-viewer's `lib/utils/endpoint.ts`.
 //!
-//! The check resolves the host once when credentials are saved or a client is
-//! built. A host that later re-resolves to a private address is not caught;
-//! `docs/notes.md` records this limit.
+//! The host is checked when credentials are saved or a client is built, and
+//! again on every connection: S3 clients resolve names through
+//! [`GuardedResolver`], so a host that later re-resolves to a blocked address
+//! is refused before a socket opens.
 
 use crate::error::{S3Error, S3Result};
+use aws_smithy_runtime_api::client::dns::{DnsFuture, ResolveDns, ResolveDnsError};
+use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
 use url::Url;
@@ -156,6 +159,56 @@ pub fn parse_endpoint(raw: &str, policy: EndpointPolicy) -> S3Result<Url> {
     Ok(url)
 }
 
+/// Why a lookup was refused. The HTTP client reports it as the source of a
+/// dispatch failure, and [`crate::error`] turns it back into
+/// [`S3Error::Endpoint`].
+#[derive(Debug)]
+pub(crate) struct Refused(pub(crate) String);
+
+impl fmt::Display for Refused {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Refused {}
+
+impl From<Refused> for S3Error {
+    fn from(r: Refused) -> Self {
+        S3Error::Endpoint(r.0)
+    }
+}
+
+/// Resolve `host` and return its addresses if every one is allowed. One
+/// blocked address refuses them all, so the connector cannot fall back to it.
+async fn resolve_allowed(
+    host: &str,
+    port: u16,
+    policy: EndpointPolicy,
+) -> Result<Vec<IpAddr>, Refused> {
+    let addrs: Vec<IpAddr> = if let Ok(ip) = host.parse::<IpAddr>() {
+        vec![ip]
+    } else {
+        let lookup = tokio::net::lookup_host((host, port));
+        tokio::time::timeout(RESOLVE_TIMEOUT, lookup)
+            .await
+            .map_err(|_| Refused("Endpoint host did not resolve in time".into()))?
+            .map_err(|_| Refused("Endpoint host does not resolve".into()))?
+            .map(|a| a.ip())
+            .collect()
+    };
+    if addrs.is_empty() {
+        return Err(Refused("Endpoint host does not resolve".into()));
+    }
+    if addrs
+        .iter()
+        .any(|ip| is_metadata(*ip) || (!policy.allow_private && is_non_public(*ip)))
+    {
+        return Err(Refused("Endpoint must be a public address".into()));
+    }
+    Ok(addrs)
+}
+
 /// Parse the endpoint and check every address it resolves to.
 ///
 /// # Errors
@@ -169,28 +222,38 @@ pub async fn check_endpoint(raw: &str, policy: EndpointPolicy) -> S3Result<Url> 
         .trim_matches(['[', ']'])
         .to_owned();
     let port = url.port_or_known_default().unwrap_or(443);
-    let addrs: Vec<IpAddr> = if let Ok(ip) = host.parse::<IpAddr>() {
-        vec![ip]
-    } else {
-        let lookup = tokio::net::lookup_host((host.as_str(), port));
-        tokio::time::timeout(RESOLVE_TIMEOUT, lookup)
-            .await
-            .map_err(|_| S3Error::Endpoint("Endpoint host did not resolve in time".into()))?
-            .map_err(|_| S3Error::Endpoint("Endpoint host does not resolve".into()))?
-            .map(|a| a.ip())
-            .collect()
-    };
-    if addrs.is_empty() {
-        return Err(S3Error::Endpoint("Endpoint host does not resolve".into()));
-    }
-    for ip in addrs {
-        if is_metadata(ip) || (!policy.allow_private && is_non_public(ip)) {
-            return Err(S3Error::Endpoint(
-                "Endpoint must be a public address".into(),
-            ));
-        }
-    }
+    resolve_allowed(&host, port, policy).await?;
     Ok(url)
+}
+
+/// The DNS resolver for S3 connections. It applies the endpoint policy to
+/// every lookup, including the per-bucket hosts of virtual-hosted AWS
+/// requests. Endpoints written as IP literals skip DNS and were checked by
+/// [`check_endpoint`] when the client was built.
+#[derive(Debug, Clone, Copy)]
+pub struct GuardedResolver {
+    policy: EndpointPolicy,
+}
+
+impl GuardedResolver {
+    /// A resolver enforcing `policy`.
+    #[must_use]
+    pub const fn new(policy: EndpointPolicy) -> Self {
+        Self { policy }
+    }
+}
+
+impl ResolveDns for GuardedResolver {
+    fn resolve_dns<'a>(&'a self, name: &'a str) -> DnsFuture<'a> {
+        let policy = self.policy;
+        DnsFuture::new(async move {
+            // The port only matters to getaddrinfo's service lookup; the
+            // connector adds the real one.
+            resolve_allowed(name, 0, policy)
+                .await
+                .map_err(ResolveDnsError::new)
+        })
+    }
 }
 
 #[cfg(test)]
@@ -261,5 +324,22 @@ mod tests {
         assert!(check_endpoint("http://169.254.169.254", open)
             .await
             .is_err());
+    }
+
+    #[tokio::test]
+    async fn resolver_refuses_blocked_names() {
+        let closed = GuardedResolver::new(EndpointPolicy::default());
+        let err = closed.resolve_dns("localhost").await.unwrap_err();
+        let refused = std::error::Error::source(&err)
+            .and_then(|e| e.downcast_ref::<Refused>())
+            .unwrap();
+        assert_eq!(refused.0, "Endpoint must be a public address");
+
+        let open = GuardedResolver::new(EndpointPolicy {
+            allow_private: true,
+            allow_insecure: false,
+        });
+        let addrs = open.resolve_dns("localhost").await.unwrap();
+        assert!(addrs.iter().all(|ip| ip.is_loopback()));
     }
 }
