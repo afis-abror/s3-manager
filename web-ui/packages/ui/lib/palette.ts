@@ -4,6 +4,7 @@ const PALETTE = {
    viewerblue: "#3658c1",
    viewerdarkblue: "#253977",
    viewerwhite: "#ffffff",
+   viewerpanel: "#fafbfc",
    viewerborder: "#e1e4ea",
    viewercontrolborder: "#868fa1",
    viewergray: "#f7f7f7",

@@ -6,7 +6,7 @@ const ShellSkeleton = () => (
    >
       <div className="h-16 w-full shrink-0 border-b border-viewerborder" />
       <div className="flex min-h-0 flex-1">
-         <div className="hidden w-64 shrink-0 border-r border-viewerborder lg:block" />
+         <div className="hidden w-[17rem] shrink-0 border-r border-viewerborder bg-viewerpanel lg:block" />
       </div>
    </div>
 );

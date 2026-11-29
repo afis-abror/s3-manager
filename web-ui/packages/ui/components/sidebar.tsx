@@ -1,6 +1,6 @@
 "use client";
 
-import { PanelLeftIcon } from "lucide-react";
+import { MenuIcon, PanelLeftIcon } from "lucide-react";
 import * as React from "react";
 
 import { Button } from "@s3m/ui/components/button";
@@ -8,8 +8,16 @@ import { cn } from "@s3m/ui/lib/utils";
 
 const SIDEBAR_DESKTOP_QUERY = "(min-width: 64rem)";
 
+const SIDEBAR_OPEN_KEY = "s3m.sidebar-open";
+
 const SIDEBAR_BASE =
-   "flex min-h-0 w-64 max-w-[calc(100vw-2rem)] shrink-0 flex-col gap-6 border-r border-viewerborder bg-viewerwhite px-4 py-5";
+   "fixed inset-y-0 left-0 z-50 flex min-h-0 w-[min(20rem,88vw)] shrink-0 flex-col border-r border-viewerborder bg-viewerpanel shadow-xl motion-reduce:transition-none lg:static lg:z-auto lg:w-[17rem] lg:translate-x-0 lg:visible lg:shadow-none";
+
+const SIDEBAR_ENTER =
+   "visible translate-x-0 [transition:transform_200ms_ease-out,visibility_0s_linear_0s]";
+
+const SIDEBAR_LEAVE =
+   "pointer-events-none invisible -translate-x-full [transition:transform_200ms_ease-out,visibility_0s_linear_200ms] lg:pointer-events-auto motion-reduce:transition-none";
 
 function useIsDesktop() {
    const [isDesktop, setIsDesktop] = React.useState(false);
@@ -52,15 +60,30 @@ function SidebarProvider({
    const [open, setOpen] = React.useState(true);
    const [openMobile, setOpenMobile] = React.useState(false);
    const isDesktop = useIsDesktop();
+   const persistOpen = React.useRef(false);
 
    const toggleSidebar = React.useCallback(() => {
-      if (isDesktop) setOpen((current) => !current);
-      else setOpenMobile((current) => !current);
+      if (isDesktop) {
+         persistOpen.current = true;
+         setOpen((current) => !current);
+      } else {
+         setOpenMobile((current) => !current);
+      }
    }, [isDesktop]);
 
    React.useEffect(() => {
       if (isDesktop) setOpenMobile(false);
    }, [isDesktop]);
+
+   React.useEffect(() => {
+      const saved = window.localStorage.getItem(SIDEBAR_OPEN_KEY);
+      if (saved !== null) setOpen(saved === "true");
+   }, []);
+
+   React.useEffect(() => {
+      if (persistOpen.current)
+         window.localStorage.setItem(SIDEBAR_OPEN_KEY, String(open));
+   }, [open]);
 
    const contextValue = React.useMemo<SidebarContextProps>(
       () => ({
@@ -144,23 +167,27 @@ function Sidebar({
 
    return (
       <>
-         {openMobile && (
-            <button
-               type="button"
-               aria-label="Close the sidebar"
-               data-backdrop=""
-               onClick={() => setOpenMobile(false)}
-               className="fixed inset-0 z-10 cursor-default bg-viewerblack/40 lg:hidden"
-            />
-         )}
+         <button
+            type="button"
+            aria-label="Close the sidebar"
+            aria-hidden={!openMobile}
+            tabIndex={openMobile ? 0 : -1}
+            data-backdrop={openMobile ? "" : undefined}
+            onClick={() => setOpenMobile(false)}
+            className={cn(
+               "fixed inset-0 z-40 cursor-default bg-viewerblack/40 transition-opacity duration-150 motion-reduce:transition-none lg:hidden",
+               openMobile ? "opacity-100" : "pointer-events-none opacity-0"
+            )}
+         />
          <aside
             ref={ref}
             tabIndex={-1}
+            role={openMobile ? "dialog" : undefined}
+            aria-modal={openMobile || undefined}
+            aria-label={openMobile ? "Navigation" : undefined}
             className={cn(
                SIDEBAR_BASE,
-               openMobile
-                  ? "fixed bottom-0 left-0 top-16 z-20 lg:static lg:z-auto"
-                  : "hidden lg:flex",
+               openMobile ? SIDEBAR_ENTER : SIDEBAR_LEAVE,
                !open && "lg:hidden",
                className
             )}
@@ -193,7 +220,8 @@ function SidebarTrigger({
          }}
          {...props}
       >
-         <PanelLeftIcon />
+         <MenuIcon className="lg:hidden" aria-hidden="true" />
+         <PanelLeftIcon className="hidden lg:block" aria-hidden="true" />
       </Button>
    );
 }

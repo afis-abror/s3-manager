@@ -95,14 +95,25 @@ const BucketList = () => {
                         selected === bucket.name ? "page" : undefined
                      }
                      className={cn(
-                        "flex h-full items-center gap-2.5 rounded-lg px-2 text-sm text-viewertext transition-colors duration-150 hover:bg-viewergray/70",
+                        "relative flex h-full items-center gap-2.5 rounded-lg px-2 text-sm text-viewertext transition-colors duration-150 hover:bg-viewerborder/40 hover:text-viewerblack",
                         selected === bucket.name &&
-                           "bg-viewergray font-medium text-viewerblack hover:bg-viewergray"
+                           "bg-viewerblue/10 font-medium text-viewerblack hover:bg-viewerblue/10"
                      )}
                   >
+                     {selected === bucket.name && (
+                        <span
+                           aria-hidden="true"
+                           className="absolute top-1/2 left-0 h-4 w-0.5 -translate-y-1/2 rounded-full bg-viewerblue"
+                        />
+                     )}
                      <Icon
                         aria-hidden="true"
-                        className="size-4 shrink-0 text-viewertext"
+                        className={cn(
+                           "size-4 shrink-0",
+                           selected === bucket.name
+                              ? "text-viewerblue"
+                              : "text-viewertext"
+                        )}
                      />
                      <span className="min-w-0 truncate" title={bucket.name}>
                         {bucket.name}
