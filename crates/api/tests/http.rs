@@ -265,6 +265,17 @@ async fn roles_sharing_and_folder_limits() {
         .await,
         StatusCode::CONFLICT
     );
+    // The UI reads the new folder's key from the reply.
+    let (s, v) = call(
+        app,
+        "POST",
+        &format!("{objs}/v3/folders"),
+        Some(&admin),
+        Some(json!({"folderKey": "secret/new/"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    assert_eq!(v, json!({"key": "secret/new/"}));
 
     // Bob sees nothing until the server is shared with his role.
     assert_eq!(
@@ -394,9 +405,10 @@ async fn roles_sharing_and_folder_limits() {
 
     // Clean up storage and check the log chain.
     let (_, del) = call(app, "DELETE", &format!("{objs}/v3"), Some(&admin), Some(json!({"objects": [
-        {"key": "team/a.txt", "expectedETag": null}, {"key": "secret/b.txt", "expectedETag": null}
+        {"key": "team/a.txt", "expectedETag": null}, {"key": "secret/b.txt", "expectedETag": null},
+        {"key": "secret/new/", "expectedETag": null}
     ]}))).await;
-    assert_eq!(del["deleted"].as_array().unwrap().len(), 2, "{del}");
+    assert_eq!(del["deleted"].as_array().unwrap().len(), 3, "{del}");
     tokio::time::sleep(std::time::Duration::from_millis(600)).await;
     let (s, log) = call(
         app,

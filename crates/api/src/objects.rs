@@ -420,7 +420,7 @@ pub async fn create_folder(
     State(state): State<AppState>,
     Path(p): BucketPath,
     Json(b): Json<FolderBody>,
-) -> ApiResult<StatusCode> {
+) -> ApiResult<(StatusCode, Json<serde_json::Value>)> {
     if !b.folder_key.ends_with('/') {
         return Err(ApiError::BadRequest("Folders must end with /".into()));
     }
@@ -433,7 +433,7 @@ pub async fn create_folder(
         Some(&b.folder_key),
         json!({}),
     );
-    Ok(StatusCode::CREATED)
+    Ok((StatusCode::CREATED, Json(json!({ "key": b.folder_key }))))
 }
 
 /// Upload query.
