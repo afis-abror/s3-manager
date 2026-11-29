@@ -86,7 +86,7 @@ adds lint, UI tests and the UI build.
 - [x] Login page redesign: split layout with a preview of shared access
 - [x] Owners delete buckets from storage; buckets deleted elsewhere drop out of allow-lists and grants
 - [x] Interim logo mark and favicon (a bucket glyph, to be replaced by a final logo)
-- [ ] Image publishing and deployment in CI
+- [x] Image publishing and deployment in CI
 - [ ] Pin resolved endpoint addresses in the S3 client (see [docs/notes.md](docs/notes.md))
 
 ## License

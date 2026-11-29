@@ -205,8 +205,8 @@ matching update is not done.
 - Instance secrets (JWT secret, RSA key for credential envelopes, audit
   chain key) are generated into `S3M_DATA_DIR` on first start. Never commit
   a data directory or a real key. Test fixtures use throwaway keys.
-- No production deployment exists yet; [`docs/operations.md`](docs/operations.md)
-  will hold access rules once one does.
+- Production runs on Kubernetes; [`docs/operations.md`](docs/operations.md)
+  has the deployment, its secrets and what agents may touch there.
 
 ---
 

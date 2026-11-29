@@ -1,0 +1,155 @@
+name: web
+
+# Web UI checks, image publishing and deployment.
+#   pull request touching the UI: lint, test, build.
+#   main push touching the UI: the same, then afisme/s3-manager-web:sha-<commit>
+#   and a rollout of the `web` Deployment. The UI holds no state, so a rollout
+#   costs a page reload. A manual run on main redeploys the UI.
+# The paths match the web part in AGENTS.md.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web-ui/**"
+      - "!web-ui/**.md"
+      - ".github/workflows/web.yml"
+      - ".github/scripts/**"
+  pull_request:
+    paths:
+      - "web-ui/**"
+      - "!web-ui/**.md"
+      - ".github/workflows/web.yml"
+      - ".github/scripts/**"
+  workflow_dispatch:
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_NAME: afisme/s3-manager-web
+
+jobs:
+  check:
+    name: lint, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web-ui
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web-ui/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: Pack the exported UI
+        run: |
+          test -f out/index.html
+          tar -czf web-ui-out.tgz -C out .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: s3m-web
+          path: web-ui/web-ui-out.tgz
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Image (main)
+    needs: [check]
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Check Docker Hub secrets
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_TOKEN: ${{ secrets.DOCKER_TOKEN }}
+        run: |
+          if [ -z "$DOCKER_USERNAME" ] || [ -z "$DOCKER_TOKEN" ]; then
+            echo "::error::repository secrets DOCKER_USERNAME and DOCKER_TOKEN must be set"
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: s3m-web
+          path: .
+      - name: Unpack the exported UI
+        run: |
+          mkdir -p web-ui/out
+          tar -xzf web-ui-out.tgz -C web-ui/out
+          test -f web-ui/out/index.html
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+
+      - name: Build and push image
+        id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: web-ui
+          file: web-ui/Dockerfile
+          push: true
+          # The web part is never tagged in git, so the commit names the image.
+          tags: |
+            ${{ env.IMAGE_NAME }}:latest
+            ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
+
+      # Keep the newest 4 commit tags plus `latest`, the same depth as the
+      # server. A failed prune warns instead of blocking the deploy.
+      - name: Prune old image tags
+        continue-on-error: true
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_TOKEN: ${{ secrets.DOCKER_TOKEN }}
+        run: .github/scripts/prune-docker-tags.sh "$IMAGE_NAME" '^sha-' 4
+
+  deploy:
+    name: Deploy web
+    needs: [publish]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-s3-manager-web
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: azure/setup-kubectl@776406bce94f63e41d621b960d78ee25c8b76ede # v4.0.1
+      - name: Configure kubeconfig
+        env:
+          KUBE_SERVER: ${{ secrets.KUBE_SERVER }}
+          KUBE_CA_DATA: ${{ secrets.KUBE_CA_DATA }}
+          KUBE_TOKEN: ${{ secrets.KUBE_TOKEN }}
+        run: .github/scripts/kubeconfig.sh
+      - name: Roll out the new image
+        env:
+          IMAGE: ${{ env.IMAGE_NAME }}@${{ needs.publish.outputs.digest }}
+        run: |
+          kubectl set image deployment/web web="$IMAGE"
+          if ! kubectl rollout status deployment/web --timeout=180s; then
+            kubectl get pods -l app=web
+            exit 1
+          fi
