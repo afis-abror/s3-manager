@@ -41,6 +41,10 @@ async fn main() -> anyhow::Result<()> {
         ));
     }
 
+    let proxies = api::TrustedProxies::parse(&config.server.trusted_proxies)
+        .map_err(|e| anyhow::anyhow!("S3M_SERVER__TRUSTED_PROXIES: {e}"))?;
+    tracing::info!(trusted_proxies = ?proxies.nets(), "client address headers believed from loopback and these ranges");
+
     tracing::info!(url = %redact(&config.database.url), "connecting to database");
     let store = storage::Store::connect(
         &config.database.url,
@@ -64,7 +68,8 @@ async fn main() -> anyhow::Result<()> {
         config.s3.clone(),
         config.audit.retention_days,
     )
-    .with_web_dir(config.web_dir.clone());
+    .with_web_dir(config.web_dir.clone())
+    .with_trusted_proxies(proxies);
     let app = api::router(state);
 
     let addr = format!("{}:{}", config.server.host, config.server.port);

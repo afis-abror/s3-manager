@@ -12,6 +12,7 @@ pub mod audit_routes;
 pub mod auth;
 pub mod body;
 pub mod buckets;
+pub mod client_ip;
 pub mod error;
 pub mod multipart;
 pub mod objects;
@@ -20,6 +21,7 @@ pub mod state;
 pub mod transfers;
 mod web;
 
+pub use client_ip::TrustedProxies;
 pub use state::AppState;
 
 use axum::extract::DefaultBodyLimit;

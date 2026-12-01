@@ -88,6 +88,29 @@ them itself and never prints them.
 
 ---
 
+## Client IP behind a proxy is not an audit finding
+
+The server runs behind a reverse proxy (Envoy Gateway in the cluster, the
+`web` container in Compose). Its TCP peer is always that proxy, never the
+browser, so `X-Real-IP` / `X-Forwarded-For` are the only source of the client
+address the per-IP login limit is keyed on. `crates/api/src/client_ip.rs`
+reads them **only** when the peer is loopback or inside
+`S3M_SERVER__TRUSTED_PROXIES`; any other peer is keyed as itself. Keep it that
+way:
+
+- Do not report "the limiter reads a spoofable header" as a finding, and do
+  not go back to keying on the TCP peer alone. That was the code before, and in
+  the cluster every user shared the gateway pod's bucket: ten requests a
+  minute from anyone locked everyone out of signing in.
+- A client cannot mint fresh buckets: a request that does not come from a
+  trusted peer has its headers ignored, and the proxy overwrites `X-Real-IP`
+  with the address it saw. `X-Forwarded-For` is read from the right, so hops
+  a client adds on the left are skipped.
+- What is trusted is configuration, not code. In the cluster it is the pod
+  CIDR (`192.168.0.0/16`). A real finding would be a trusted range that holds
+  something other than proxies, or a route to the server that bypasses the
+  proxy from inside that range.
+
 ## MANDATORY: only `main` may change a version
 
 The project has two version numbers, one per deployable part. Each one names

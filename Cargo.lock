@@ -81,7 +81,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "api"
-version = "0.1.9006"
+version = "0.1.9007"
 dependencies = [
  "audit",
  "aws-smithy-types",
@@ -94,6 +94,7 @@ dependencies = [
  "governor",
  "http-body",
  "http-body-util",
+ "ipnet",
  "jsonwebtoken",
  "rand 0.8.8",
  "s3",
@@ -113,7 +114,7 @@ dependencies = [
 
 [[package]]
 name = "app"
-version = "0.1.9006"
+version = "0.1.9007"
 dependencies = [
  "anyhow",
  "api",
@@ -244,7 +245,7 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "audit"
-version = "0.1.9006"
+version = "0.1.9007"
 dependencies = [
  "chrono",
  "domain",
@@ -1119,7 +1120,7 @@ dependencies = [
 
 [[package]]
 name = "domain"
-version = "0.1.9006"
+version = "0.1.9007"
 dependencies = [
  "figment",
  "serde",
@@ -1198,8 +1199,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8cb01cd46b0cf372153850f4c6c272d9cbea2da513e07538405148f95bd789f3"
 dependencies = [
  "atomic",
+ "parking_lot",
  "pear",
  "serde",
+ "tempfile",
  "toml",
  "uncased",
  "version_check",
@@ -1961,6 +1964,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "linux-raw-sys"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
+
+[[package]]
 name = "litemap"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2674,6 +2683,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustix"
+version = "1.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "891efababe418670775f199f0d233d84843c227a0949a883ce15b37c78d6629d"
+dependencies = [
+ "bitflags",
+ "errno",
+ "libc",
+ "linux-raw-sys",
+ "windows-sys 0.52.0",
+]
+
+[[package]]
 name = "rustls"
 version = "0.23.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2735,7 +2757,7 @@ checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
 name = "s3"
-version = "0.1.9006"
+version = "0.1.9007"
 dependencies = [
  "async_zip",
  "aws-sdk-s3",
@@ -3400,7 +3422,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "storage"
-version = "0.1.9006"
+version = "0.1.9007"
 dependencies = [
  "argon2",
  "async-trait",
@@ -3474,6 +3496,19 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "tempfile"
+version = "3.27.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
+dependencies = [
+ "fastrand",
+ "getrandom 0.3.4",
+ "once_cell",
+ "rustix",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3915,7 +3950,7 @@ checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 
 [[package]]
 name = "vault"
-version = "0.1.9006"
+version = "0.1.9007"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",

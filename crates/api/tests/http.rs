@@ -34,6 +34,11 @@ struct Ctx {
 }
 
 async fn setup() -> Option<Ctx> {
+    setup_behind("").await
+}
+
+/// [`setup`] with the server trusting the proxies in `trusted_proxies`.
+async fn setup_behind(trusted_proxies: &str) -> Option<Ctx> {
     let (Ok(url), Ok(endpoint)) = (
         std::env::var("DATABASE_URL"),
         std::env::var("S3_TEST_ENDPOINT"),
@@ -55,7 +60,8 @@ async fn setup() -> Option<Ctx> {
         allow_insecure_endpoints: true,
         ..Default::default()
     };
-    let state = api::AppState::new(store, vault(), audit, vec![1; 32], 3600, s3, 30);
+    let state = api::AppState::new(store, vault(), audit, vec![1; 32], 3600, s3, 30)
+        .with_trusted_proxies(api::TrustedProxies::parse(trusted_proxies).unwrap());
     Some(Ctx {
         app: api::router(state),
         vault: vault(),
@@ -680,4 +686,79 @@ async fn owners_delete_buckets_and_missing_buckets_are_forgotten() {
         0,
         "{shares}"
     );
+}
+
+/// A failed login from TCP peer `peer`, optionally carrying `X-Real-IP`.
+async fn wrong_login_from(
+    app: &Router,
+    peer: &str,
+    real_ip: Option<&str>,
+    user: &str,
+) -> StatusCode {
+    let mut req = Request::builder()
+        .method("POST")
+        .uri("/auth/login")
+        .header("content-type", "application/json");
+    if let Some(ip) = real_ip {
+        req = req.header("x-real-ip", ip);
+    }
+    let mut req = req
+        .body(Body::from(
+            json!({ "username": user, "password": "wrong" }).to_string(),
+        ))
+        .unwrap();
+    let peer: std::net::SocketAddr = peer.parse().unwrap();
+    req.extensions_mut()
+        .insert(axum::extract::ConnectInfo(peer));
+    app.clone().oneshot(req).await.unwrap().status()
+}
+
+#[tokio::test]
+async fn the_login_limit_is_per_client_behind_a_trusted_proxy() {
+    let _g = LOCK.lock().await;
+    let Some(ctx) = setup_behind("192.168.0.0/16").await else {
+        return;
+    };
+    let gateway = "192.168.1.112:40000";
+    // Distinct names, so only the per-IP bucket fills.
+    for i in 0..10 {
+        let s = wrong_login_from(
+            &ctx.app,
+            gateway,
+            Some("198.51.100.4"),
+            &format!("ghost-a{i}"),
+        )
+        .await;
+        assert_eq!(s, StatusCode::UNAUTHORIZED, "attempt {i}");
+    }
+    let s = wrong_login_from(&ctx.app, gateway, Some("198.51.100.4"), "ghost-a10").await;
+    assert_eq!(
+        s,
+        StatusCode::TOO_MANY_REQUESTS,
+        "the 11th try from one client"
+    );
+    // Another client through the same gateway pod has its own bucket.
+    let s = wrong_login_from(&ctx.app, gateway, Some("198.51.100.5"), "ghost-b0").await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+
+    // A direct peer cannot escape its bucket by varying the header.
+    for i in 0..10 {
+        let forged = format!("203.0.113.{i}");
+        let s = wrong_login_from(
+            &ctx.app,
+            "198.18.0.9:40000",
+            Some(&forged),
+            &format!("ghost-c{i}"),
+        )
+        .await;
+        assert_eq!(s, StatusCode::UNAUTHORIZED, "attempt {i}");
+    }
+    let s = wrong_login_from(
+        &ctx.app,
+        "198.18.0.9:40000",
+        Some("203.0.113.99"),
+        "ghost-c10",
+    )
+    .await;
+    assert_eq!(s, StatusCode::TOO_MANY_REQUESTS);
 }

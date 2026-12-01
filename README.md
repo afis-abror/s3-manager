@@ -90,6 +90,7 @@ adds lint, UI tests and the UI build.
 - [x] Interim logo mark and favicon (a bucket glyph, to be replaced by a final logo)
 - [x] Image publishing and deployment in CI
 - [x] Check endpoint addresses on every S3 connection, not only when a server is saved (see [docs/notes.md](docs/notes.md))
+- [x] Login limit per client behind a trusted proxy (`S3M_SERVER__TRUSTED_PROXIES`, see [docs/deployment.md](docs/deployment.md#routing))
 
 ## License
 

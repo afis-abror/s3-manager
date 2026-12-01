@@ -38,6 +38,8 @@ pub struct AppState {
     pub upload_slots: Arc<Semaphore>,
     /// Sign-in attempts per client address and per username.
     pub login_limiter: Arc<KeyedLimiter>,
+    /// Proxies whose headers name the client for the login limit.
+    pub trusted_proxies: Arc<crate::TrustedProxies>,
     /// Exported web UI to serve, if any.
     pub web_dir: Option<Arc<String>>,
 }
@@ -75,8 +77,16 @@ impl AppState {
             s3: Arc::new(s3),
             audit_retention_days,
             login_limiter: Arc::new(RateLimiter::keyed(Quota::per_minute(per_minute))),
+            trusted_proxies: Arc::default(),
             web_dir: None,
         }
+    }
+
+    /// Believe the client address headers set by these proxies.
+    #[must_use]
+    pub fn with_trusted_proxies(mut self, proxies: crate::TrustedProxies) -> Self {
+        self.trusted_proxies = Arc::new(proxies);
+        self
     }
 
     /// Serve the exported UI from `dir`.

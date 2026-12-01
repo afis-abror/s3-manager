@@ -58,6 +58,12 @@ pub struct ServerConfig {
     /// TCP port.
     #[serde(default = "default_port")]
     pub port: u16,
+    /// Reverse proxies whose `X-Real-IP` / `X-Forwarded-For` name the client
+    /// for the per-IP login limit: IP addresses or CIDRs, separated by commas.
+    /// Loopback is always trusted. In Kubernetes this is the pod CIDR the
+    /// ingress or gateway pods run in.
+    #[serde(default)]
+    pub trusted_proxies: String,
 }
 
 fn default_host() -> String {
@@ -73,6 +79,7 @@ impl Default for ServerConfig {
         Self {
             host: default_host(),
             port: default_port(),
+            trusted_proxies: String::new(),
         }
     }
 }
@@ -254,5 +261,24 @@ mod tests {
         assert_eq!(cfg.jwt.access_expiration, 2_592_000);
         assert!(!cfg.s3.allow_private_endpoints);
         assert_eq!(cfg.audit.retention_days, 90);
+    }
+
+    #[test]
+    #[allow(
+        clippy::result_large_err,
+        reason = "figment::Jail fixes the closure's error type"
+    )]
+    fn trusted_proxies_read_from_the_environment_as_text() {
+        figment::Jail::expect_with(|jail| {
+            jail.set_env("S3M_DATABASE__URL", "postgres://x");
+            let cfg = AppConfig::load().map_err(|e| e.to_string())?;
+            assert_eq!(cfg.server.trusted_proxies, "");
+            for value in ["10.0.3.11", "192.168.0.0/16, 10.96.0.0/12"] {
+                jail.set_env("S3M_SERVER__TRUSTED_PROXIES", value);
+                let cfg = AppConfig::load().map_err(|e| e.to_string())?;
+                assert_eq!(cfg.server.trusted_proxies, value);
+            }
+            Ok(())
+        });
     }
 }

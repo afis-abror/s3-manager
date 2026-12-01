@@ -172,11 +172,17 @@ fn dummy_hash() -> &'static str {
     HASH.get_or_init(|| storage::password::hash_password("not-a-real-password").unwrap_or_default())
 }
 
-/// The peer address is the only rate-limit identity a client cannot forge.
-/// A proxy in front must rewrite `X-Forwarded-For`; the server never reads it
-/// for limiting, so a client cannot mint fresh buckets per request.
-fn client_key(peer: Option<&ConnectInfo<SocketAddr>>) -> String {
-    peer.map_or_else(|| "unknown".into(), |p| p.0.ip().to_string())
+/// The per-IP limit key. Proxy headers count only from a trusted peer (see
+/// [`crate::client_ip`]), so a client cannot mint fresh buckets per request.
+fn client_key(
+    state: &AppState,
+    headers: &HeaderMap,
+    peer: Option<&ConnectInfo<SocketAddr>>,
+) -> String {
+    state
+        .trusted_proxies
+        .client_ip(headers, peer.map(|p| p.0))
+        .map_or_else(|| "unknown".into(), |ip| ip.to_string())
 }
 
 fn check_rate(state: &AppState, key: String) -> ApiResult<()> {
@@ -202,7 +208,10 @@ pub async fn login(
     let username = req.username.trim().to_owned();
     check_rate(
         &state,
-        format!("ip:{}", client_key(peer.as_ref().map(|e| &e.0))),
+        format!(
+            "ip:{}",
+            client_key(&state, &headers, peer.as_ref().map(|e| &e.0))
+        ),
     )?;
     // Only wrong attempts burn the per-username quota, so an attacker cannot
     // lock a known account out by spamming attempts (they still cost the

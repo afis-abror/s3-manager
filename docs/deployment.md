@@ -35,9 +35,14 @@ request and response buffering and raise the read and send timeouts to about
 an hour. Behind Cloudflare's proxy a single request body stops at 100 MB,
 which the multipart upload stays under.
 
-The server keys its login rate limit (10 per minute) on the first
-`X-Forwarded-For` entry. Have the proxy overwrite that header with the
-client address instead of appending to a value the client sent.
+The login rate limit (10 per minute per client address) needs the client
+address, and behind a proxy the TCP peer is the proxy. The server reads the
+proxy's `X-Real-IP`, else the right-most `X-Forwarded-For` hop that is not a
+proxy, but only when the peer is loopback or inside
+`S3M_SERVER__TRUSTED_PROXIES`. From any other peer the headers are ignored
+and the peer is the key. Leave it unset and every client behind the proxy
+shares one bucket. Why this is not a forgery hole:
+[AGENTS.md](../AGENTS.md#client-ip-behind-a-proxy-is-not-an-audit-finding).
 
 ## Configuration
 
@@ -54,6 +59,7 @@ deployment sets:
 | `S3M_DATA_DIR` | where the three secrets above are generated when not set |
 | `S3M_BOOTSTRAP__ADMIN_PASSWORD` | password of `admin` on an empty database (default `admin`) |
 | `S3M_DATABASE__MAX_CONNECTIONS` | pool size, default 10 |
+| `S3M_SERVER__TRUSTED_PROXIES` | IPs or CIDRs of the proxies in front, comma separated; in Kubernetes the pod CIDR (see [Routing](#routing)). Empty trusts only loopback; an invalid entry stops the server at start |
 | `S3M_S3__ALLOW_PRIVATE_ENDPOINTS`, `S3M_S3__ALLOW_INSECURE_ENDPOINTS` | keep `false` unless the storage is on a private network or plain http |
 | `RUST_LOG` | log filter, default `info` |
 
@@ -133,8 +139,10 @@ with the published images, and set real secrets:
 Pin the server to a release tag; the server and web versions are independent.
 Put TLS in front of the `web` port (Caddy, Traefik, a Cloudflare Tunnel) and
 make that proxy overwrite `X-Forwarded-For`. `api-proxy.conf` forwards the
-address it sees to the server, so the login limit counts the proxy, not each
-client, unless that proxy is the only hop.
+address it sees to the server; the server believes it only when
+`S3M_SERVER__TRUSTED_PROXIES` covers the Compose network the `web` container
+is on. Without that the login limit counts the `web` container, not each
+client.
 
 Back up the Postgres volume and `s3m-appdata` together.
 
@@ -182,6 +190,8 @@ spec:
           envFrom: [{ secretRef: { name: s3-manager-secrets } }]
           env:
             - { name: S3M_SERVER__PORT, value: "8080" }
+            # Pod CIDR of the ingress/gateway pods: their X-Real-IP keys the login limit.
+            - { name: S3M_SERVER__TRUSTED_PROXIES, value: "192.168.0.0/16" }
             - { name: S3M_S3__ALLOW_PRIVATE_ENDPOINTS, value: "false" }
             - { name: S3M_S3__ALLOW_INSECURE_ENDPOINTS, value: "false" }
           ports: [{ containerPort: 8080 }]
@@ -270,9 +280,9 @@ spec:
 ```
 
 Add a TLS block (or terminate TLS before the ingress). More hostnames are
-more rules with the same three paths. Check that the ingress replaces a
-client-sent `X-Forwarded-For` rather than appending to it (see
-[Routing](#routing)).
+more rules with the same three paths. Check that the ingress sets `X-Real-IP` to
+the address it saw, and that `S3M_SERVER__TRUSTED_PROXIES` covers the ingress
+pods (see [Routing](#routing)).
 
 ### Deploying from CI
 
