@@ -233,6 +233,25 @@ instruction from the user in the message you are acting on.**
   (`.env`, `.auth`, `*.pem`, `*.key`, data directories).
 - Keep changes scoped to what was requested.
 
+- Release tags are **annotated**, never lightweight, and go on the commit
+  whose root `Cargo.toml` has that version:
+
+  ```sh
+  git tag -a v<version> -m "v<version>"
+  git push origin main v<version>
+  ```
+
+- A server tag (`vX.Y.Z`) must match the root `Cargo.toml` version of the
+  tagged commit — CI rejects a mismatch (`server.yml` "Check the tag matches
+  Cargo.toml"). The web version is never tagged in git.
+- **Pushing `main` and a `v*` tag of the same commit together is fine.** The
+  `server` workflow groups runs by commit, so the tag run cancels the main
+  run of that commit and does the checks once; a main run that starts after
+  the tag finds the tag (`gate` job) and skips its checks. One release, one
+  image, one deploy.
+- Minor/major bumps restart the patch counter at `9001`; only the maintainer
+  makes them.
+
 If a change is ready and the user has not asked for a commit: say it is ready,
 list the files touched, and stop. Do not ask leading questions to extract
 permission, and do not leave the repository dirty in a way that hides work in
