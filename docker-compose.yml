@@ -50,6 +50,9 @@ services:
       S3M_SERVER__HOST: 0.0.0.0
       S3M_SERVER__PORT: "8080"
       S3M_DATA_DIR: /data
+      # The guard refuses the default password on a non-loopback bind, so the
+      # dev stack sets its own; SCREENSHOT_PASSWORD must match it.
+      S3M_BOOTSTRAP__ADMIN_PASSWORD: ${S3M_BOOTSTRAP__ADMIN_PASSWORD:-admin-dev}
       S3M_DATABASE__URL: postgres://s3m:s3m@postgres:5432/s3m
       # The dev S3 runs on the compose network, a private address.
       S3M_S3__ALLOW_PRIVATE_ENDPOINTS: "true"

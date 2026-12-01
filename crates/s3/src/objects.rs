@@ -452,8 +452,9 @@ impl Bucket {
         }
     }
 
-    /// Presigned GET. `attachment` sets the download file name; `None` asks
-    /// the browser to show it inline.
+    /// Presigned GET. `attachment` sets the download file name; `Some` inline
+    /// type forces the content type the browser sees, so a viewer renders the
+    /// bytes as that type even when the stored content type says otherwise.
     ///
     /// # Errors
     /// Returns [`S3Error::Invalid`] when the URL cannot be signed.
@@ -461,6 +462,7 @@ impl Bucket {
         &self,
         key: &str,
         attachment: Option<&str>,
+        inline_type: Option<&str>,
     ) -> S3Result<S3PresignedUrl> {
         let cfg = PresigningConfig::expires_in(PRESIGN_EXPIRY)
             .map_err(|e| S3Error::Invalid(e.to_string()))?;
@@ -469,6 +471,9 @@ impl Bucket {
             Some(name) => req.response_content_disposition(content_disposition("attachment", name)),
             None => req.response_content_disposition("inline"),
         };
+        if let Some(t) = inline_type {
+            req = req.response_content_type(t);
+        }
         let signed = req
             .presigned(cfg)
             .await

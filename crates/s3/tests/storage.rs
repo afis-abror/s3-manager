@@ -129,7 +129,10 @@ async fn object_lifecycle() {
         Some("team")
     );
 
-    let url = b.presign_get("docs/a.txt", Some("a.txt")).await.unwrap();
+    let url = b
+        .presign_get("docs/a.txt", Some("a.txt"), None)
+        .await
+        .unwrap();
     assert!(url.url.contains("X-Amz-Signature"));
 
     let entries = s3::archive::collect_entries(&b, &["docs/".into()], |_| true, 100, 1 << 20)

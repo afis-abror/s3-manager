@@ -11,6 +11,8 @@ use sha2::Sha256;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
+
+use std::sync::atomic::{AtomicU64, Ordering};
 use storage::{AuditRow, NewAuditRow, Store};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -195,6 +197,10 @@ impl AuditEvent {
 pub struct AuditLog {
     tx: mpsc::Sender<NewAuditRow>,
     key: ChainKey,
+    /// Events dropped because the queue was full.
+    dropped: Arc<AtomicU64>,
+    /// Rows lost to a failed flush.
+    lost: Arc<AtomicU64>,
 }
 
 impl AuditLog {
@@ -202,8 +208,18 @@ impl AuditLog {
     #[must_use]
     pub fn start(store: Store, key: ChainKey) -> (Self, JoinHandle<()>) {
         let (tx, rx) = mpsc::channel(QUEUE_CAPACITY);
-        let task = tokio::spawn(run_writer(store, key.clone(), rx));
-        (Self { tx, key }, task)
+        let dropped = Arc::new(AtomicU64::new(0));
+        let lost = Arc::new(AtomicU64::new(0));
+        let task = tokio::spawn(run_writer(store, key.clone(), rx, Arc::clone(&lost)));
+        (
+            Self {
+                tx,
+                key,
+                dropped,
+                lost,
+            },
+            task,
+        )
     }
 
     /// The chain key, for verification.
@@ -212,16 +228,29 @@ impl AuditLog {
         &self.key
     }
 
-    /// Queue an event. When the queue is full the event is dropped and logged,
-    /// so a stuck database never blocks requests.
+    /// Events this instance dropped or failed to persist since start. A
+    /// nonzero value means the chain verifies but is incomplete.
+    #[must_use]
+    pub fn lost_events(&self) -> u64 {
+        self.dropped.load(Ordering::Relaxed) + self.lost.load(Ordering::Relaxed)
+    }
+
+    /// Queue an event. When the queue is full the event is dropped and
+    /// counted, so a stuck database never blocks requests and the loss is
+    /// visible rather than silent.
     pub fn record(&self, event: AuditEvent) {
         if let Err(e) = self.tx.try_send(event.into_row()) {
+            self.dropped.fetch_add(1, Ordering::Relaxed);
             tracing::error!(error = %e, "audit queue full, event dropped");
         }
     }
 }
-
-async fn run_writer(store: Store, key: ChainKey, mut rx: mpsc::Receiver<NewAuditRow>) {
+async fn run_writer(
+    store: Store,
+    key: ChainKey,
+    mut rx: mpsc::Receiver<NewAuditRow>,
+    lost: Arc<AtomicU64>,
+) {
     let mut buf: Vec<NewAuditRow> = Vec::with_capacity(BATCH_MAX);
     loop {
         let got = tokio::time::timeout(FLUSH_EVERY, rx.recv()).await;
@@ -233,16 +262,16 @@ async fn run_writer(store: Store, key: ChainKey, mut rx: mpsc::Receiver<NewAudit
                 }
             }
             Ok(None) => {
-                flush(&store, &key, &mut buf).await;
+                flush(&store, &key, &mut buf, &lost).await;
                 return;
             }
             Err(_) => {}
         }
-        flush(&store, &key, &mut buf).await;
+        flush(&store, &key, &mut buf, &lost).await;
     }
 }
 
-async fn flush(store: &Store, key: &ChainKey, buf: &mut Vec<NewAuditRow>) {
+async fn flush(store: &Store, key: &ChainKey, buf: &mut Vec<NewAuditRow>, lost: &AtomicU64) {
     if buf.is_empty() {
         return;
     }
@@ -261,6 +290,7 @@ async fn flush(store: &Store, key: &ChainKey, buf: &mut Vec<NewAuditRow>) {
             })
             .await
         {
+            lost.fetch_add(rows.len() as u64, Ordering::Relaxed);
             tracing::error!(error = %e, server_id, count = rows.len(), "audit flush failed");
         }
     }
@@ -286,6 +316,9 @@ pub struct Verification {
     pub next_from_seq: Option<i64>,
     /// The head says rows exist past the last one found.
     pub truncated: bool,
+    /// Events this instance dropped or failed to write since start; a chain
+    /// can verify while these are missing.
+    pub lost_events: u64,
 }
 
 /// Walk a server's chain from `from_seq` (0 for the start).
@@ -310,6 +343,7 @@ pub async fn verify(
         anchor_seq,
         next_from_seq: None,
         truncated: false,
+        lost_events: 0,
     };
     let mut prev: Option<(i64, String)> = None;
     let mut next = from_seq.max(pruned + 1);

@@ -63,6 +63,18 @@ impl Store {
             }))
     }
 
+    /// Delete a stored ticket (consumed on redemption).
+    ///
+    /// # Errors
+    /// Returns [`domain::Error::Storage`] on a database failure.
+    pub async fn delete_ticket(&self, id: &str) -> Result<()> {
+        archive_tickets::Entity::delete_by_id(id)
+            .exec(&self.conn)
+            .await
+            .map_err(db_err)?;
+        Ok(())
+    }
+
     /// Delete expired tickets.
     ///
     /// # Errors

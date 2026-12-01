@@ -84,6 +84,7 @@ type AuditVerification = {
    truncated: boolean;
    anchorSeq: number | null;
    nextFromSeq: number | null;
+   lostEvents: number;
 };
 
 type AuditAccess = {

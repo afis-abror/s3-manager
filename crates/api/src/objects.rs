@@ -228,7 +228,7 @@ pub async fn download_url(
     let head = ctx.bucket.settings(&q.object_key).await?;
     let url = ctx
         .bucket
-        .presign_get(&q.object_key, Some(base_name(&q.object_key)))
+        .presign_get(&q.object_key, Some(base_name(&q.object_key)), None)
         .await?;
     ctx.record(
         &state,
@@ -271,7 +271,12 @@ pub async fn preview_url(
     )
     .await?;
     let settings = ctx.bucket.settings(&q.object_key).await?;
-    let url = ctx.bucket.presign_get(&q.object_key, None).await?;
+    // Force the type the browser renders: a stored `text/html` on a `.pdf`
+    // key must not run as markup in the preview frame at the provider origin.
+    let url = ctx
+        .bucket
+        .presign_get(&q.object_key, None, Some("application/pdf"))
+        .await?;
     ctx.record(
         &state,
         &auth.user,

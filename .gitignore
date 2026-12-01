@@ -37,3 +37,4 @@ npm-debug.log*
 .agents/
 .kiro/
 /HANDOFF.md
+.screenshots-dev/

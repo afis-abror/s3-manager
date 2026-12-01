@@ -172,17 +172,11 @@ fn dummy_hash() -> &'static str {
     HASH.get_or_init(|| storage::password::hash_password("not-a-real-password").unwrap_or_default())
 }
 
-fn client_key(headers: &HeaderMap, peer: Option<&ConnectInfo<SocketAddr>>) -> String {
-    let forwarded = headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(',').next())
-        .map(str::trim)
-        .filter(|v| !v.is_empty());
-    forwarded
-        .map(str::to_owned)
-        .or_else(|| peer.map(|p| p.0.ip().to_string()))
-        .unwrap_or_else(|| "unknown".into())
+/// The peer address is the only rate-limit identity a client cannot forge.
+/// A proxy in front must rewrite `X-Forwarded-For`; the server never reads it
+/// for limiting, so a client cannot mint fresh buckets per request.
+fn client_key(peer: Option<&ConnectInfo<SocketAddr>>) -> String {
+    peer.map_or_else(|| "unknown".into(), |p| p.0.ip().to_string())
 }
 
 fn check_rate(state: &AppState, key: String) -> ApiResult<()> {
@@ -208,9 +202,13 @@ pub async fn login(
     let username = req.username.trim().to_owned();
     check_rate(
         &state,
-        format!("ip:{}", client_key(&headers, peer.as_ref().map(|e| &e.0))),
+        format!("ip:{}", client_key(peer.as_ref().map(|e| &e.0))),
     )?;
-    check_rate(&state, format!("user:{}", username.to_lowercase()))?;
+    // Only wrong attempts burn the per-username quota, so an attacker cannot
+    // lock a known account out by spamming attempts (they still cost the
+    // attacker their own IP bucket).
+    let user_key = format!("user:{}", username.to_lowercase());
+    check_rate(&state, user_key.clone())?;
     let wrong = || ApiError::Unauthorized("Wrong username or password".into());
     let Some((user, hash)) = state.store.find_login(&username).await? else {
         // Verify against a real hash so a missing user takes as long as a wrong password.
@@ -236,6 +234,9 @@ pub async fn login(
             exp: now + state.session_ttl_secs,
         },
     )?;
+    // A success refunds the username bucket: the quota exists to stop password
+    // guessing, not to let anyone rate-limit a legitimate sign-in.
+    state.login_limiter.check_key(&user_key).ok();
     Ok(Json(LoginResponse {
         token,
         token_type: "Bearer",

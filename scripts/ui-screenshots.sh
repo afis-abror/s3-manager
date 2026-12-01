@@ -16,7 +16,9 @@ cd "$(git rev-parse --show-toplevel)"
 BASE_URL="${BASE_URL:-http://localhost:8080}"
 BASE_URL="${BASE_URL%/}"
 SCREENSHOT_USER="${SCREENSHOT_USER:-admin}"
-SCREENSHOT_PASSWORD="${SCREENSHOT_PASSWORD:-admin}"
+# The dev compose stack seeds `admin-dev` (the server refuses the default
+# `admin` on a non-loopback bind); override for other environments.
+SCREENSHOT_PASSWORD="${SCREENSHOT_PASSWORD:-${S3M_BOOTSTRAP__ADMIN_PASSWORD:-admin-dev}}"
 PLAYWRIGHT="playwright@1.64.1"
 BUCKET="afisme"
 PREFIX="s3-manager-screenshots-dev/ui/$(date -u +%F)/$(git rev-parse --short HEAD)"

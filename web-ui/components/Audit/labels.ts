@@ -124,14 +124,22 @@ const verificationMessage = ({
    lastSeq,
    brokenAt,
    nextFromSeq,
+   lostEvents,
 }: AuditVerification): string => {
    if (!ok)
       return `Chain broken${brokenAt === null ? "" : ` at record ${seq(brokenAt)}`}`;
    const records = `${formatCount(rows)} ${rows === 1 ? "record" : "records"}`;
+   const lost =
+      lostEvents > 0
+         ? `. ${formatCount(lostEvents)} ${
+              lostEvents === 1 ? "event was" : "events were"
+           } lost before being written`
+         : "";
    if (nextFromSeq !== null)
       return `Verified ${records} so far. Continue to check the remaining records.`;
-   if (firstSeq === null || lastSeq === null) return "Chain intact: no records";
-   return `Chain intact: ${records} (${seq(firstSeq)}–${seq(lastSeq)})`;
+   if (firstSeq === null || lastSeq === null)
+      return `Chain intact: no records${lost}`;
+   return `Chain intact: ${records} (${seq(firstSeq)}–${seq(lastSeq)})${lost}`;
 };
 
 const retentionLabel = (days: number): string =>

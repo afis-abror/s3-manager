@@ -130,6 +130,8 @@ pub async fn download(
         .await?
         .filter(|u| !u.disabled)
         .ok_or_else(gone)?;
+    // Consume on redemption: a leaked URL works once, not for the TTL.
+    state.store.delete_ticket(&token).await?;
     let payload: Payload = serde_json::from_value(ticket.payload).map_err(|_| gone())?;
     let ctx = load_bucket(&state, &user, &id, &bucket, ServerAction::DownloadObject).await?;
     let entries = collect_entries(

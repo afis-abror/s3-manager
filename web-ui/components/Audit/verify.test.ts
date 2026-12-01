@@ -43,6 +43,7 @@ const partial: AuditVerification = {
    brokenAt: null,
    truncated: false,
    anchorSeq: null,
+   lostEvents: 0,
    nextFromSeq: 100_000,
 };
 const complete: AuditVerification = {

@@ -333,9 +333,9 @@ pub async fn verify(
             "You can't verify this server's activity log".into(),
         ));
     }
-    Ok(Json(
-        audit::verify(&state.store, state.audit.key(), &id, q.from_seq).await?,
-    ))
+    let mut v = audit::verify(&state.store, state.audit.key(), &id, q.from_seq).await?;
+    v.lost_events = state.audit.lost_events();
+    Ok(Json(v))
 }
 
 /// `GET /api/servers/{id}/audit/export`: CSV of the filtered rows.

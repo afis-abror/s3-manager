@@ -6,12 +6,6 @@ mod secrets;
 
 use domain::AppConfig;
 
-fn init_tracing() {
-    use tracing_subscriber::{fmt, EnvFilter};
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    fmt().with_env_filter(filter).init();
-}
-
 fn redact(url: &str) -> String {
     match (url.find("://"), url.rfind('@')) {
         (Some(s), Some(at)) if at > s => format!("{}://***@{}", &url[..s], &url[at + 1..]),
@@ -19,11 +13,33 @@ fn redact(url: &str) -> String {
     }
 }
 
+fn init_tracing() {
+    use tracing_subscriber::{fmt, EnvFilter};
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    fmt().with_env_filter(filter).init();
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     init_tracing();
     let config = AppConfig::load()?;
     tracing::info!(version = domain::VERSION, "s3-manager starting");
+
+    let default_password = config
+        .bootstrap
+        .admin_password
+        .as_deref()
+        .is_none_or(|p| p == storage::DEFAULT_ADMIN_PASSWORD);
+    let loopback = config.server.host.starts_with("127.")
+        || config.server.host == "::1"
+        || config.server.host == "localhost";
+    if default_password && !loopback {
+        return Err(anyhow::anyhow!(
+            "refusing to expose the default admin password on {}: set \
+             S3M_BOOTSTRAP__ADMIN_PASSWORD, or bind the server to localhost",
+            config.server.host
+        ));
+    }
 
     tracing::info!(url = %redact(&config.database.url), "connecting to database");
     let store = storage::Store::connect(
